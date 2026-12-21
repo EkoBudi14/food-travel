@@ -579,7 +579,12 @@ async function searchNow() {
     try { n = await searchNominatim(q); }
     catch { n = 0; }
   }
-  if (n) choose(0);
+  if (n === 1) choose(0);
+  else if (n) {
+    drawSugg();
+    $('fAddr').focus();
+    $('coord').textContent = 'Pilih yang pas. Kalau ngga ada, ketuk peta atau geser pin.';
+  }
   else $('coord').textContent = navigator.onLine
     ? 'Ngga ketemu. Coba kata lain (misal "GM Cikini Raya") atau ketuk peta.'
     : 'Lagi offline. Ketuk peta aja.';
