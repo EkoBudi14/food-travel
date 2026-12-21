@@ -95,11 +95,9 @@ svg{width:20px;height:20px;flex:none}
 .empty{text-align:center;color:var(--mut);padding:28px 16px}
 .empty b{display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
 #btnInstall{display:none}
-.acct{width:44px;height:44px;padding:0;justify-content:center;font-weight:800}
-.acct.in{background:var(--ink);color:var(--bg)}
 .toast{position:fixed;z-index:2000;left:50%;top:calc(var(--safeT) + 64px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;box-shadow:0 6px 20px #0003;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
 .toast.show{opacity:1}
-.auth p{margin:0;color:var(--mut);font-size:14px}
+
 @media(max-width:899px){.sheet.open{--sheetH:86dvh;height:86dvh}}
 @media(min-width:900px){
   :root{--sheetH:0px}
@@ -117,9 +115,6 @@ svg{width:20px;height:20px;flex:none}
     <h2>Terdekat<span id="count">—</span></h2>
     <div style="display:flex;gap:8px">
       <button class="btn" id="btnInstall">Pasang</button>
-      <button class="btn acct" id="btnAcct" aria-label="Akun & sinkron">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg>
-      </button>
       <button class="btn pri" id="btnAdd">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14"/></svg>Tambah
       </button>
@@ -198,22 +193,6 @@ dialog::backdrop{background:#0008}
 </dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<dialog id="authDlg">
-  <form class="dlg auth" id="authForm" novalidate>
-    <div class="dh">
-      <h3 id="authTitle">Masuk buat sinkron</h3>
-      <button type="button" class="ib" id="authX" aria-label="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    </div>
-    <div class="db">
-      <p id="authInfo">Masukin email. Kami kirim link login, tanpa password. Data kamu tersimpan di akun dan sama di semua HP.</p>
-      <label class="f" id="authEmailWrap">Email<input id="authEmail" type="email" autocomplete="email" inputmode="email" placeholder="nama@gmail.com"></label>
-    </div>
-    <div class="df">
-      <button type="button" class="btn" id="authCancel">Batal</button>
-      <button type="submit" class="btn pri" id="authSubmit">Kirim link</button>
-    </div>
-  </form>
-</dialog>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
@@ -724,12 +703,12 @@ $('form').addEventListener('submit', e => {
   remoteUpsert([saved]);
 });
 
-// Sinkron Supabase
+// Sinkron Supabase (publik, tanpa login)
 const CFG = window.APP_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase
-  ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey)
+  ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: false } })
   : null;
-let user = null, toastT = null;
+let toastT = null;
 
 function toast(msg) {
   $('toast').textContent = msg;
@@ -747,85 +726,51 @@ const toRow = p => ({ id: p.id, name: p.name, note: p.note || '', addr: p.addr |
 const fromRow = r => ({ id: r.id, name: r.name, note: r.note, addr: r.addr, cat: r.cat, lat: r.lat, lng: r.lng });
 
 async function remoteUpsert(list) {
-  if (!sb || !user || !list.length) return;
+  if (!sb || !list.length) return;
   const { error } = await sb.from('places').upsert(list.map(toRow));
   if (error) { console.warn(error); toast('Gagal sinkron. Tersimpan di HP dulu.'); }
 }
 
 async function remoteDelete(id) {
-  if (!sb || !user) return;
+  if (!sb) return;
   const { error } = await sb.from('places').delete().eq('id', id);
   if (error) { console.warn(error); toast('Gagal hapus di server.'); }
 }
 
-async function pull(firstLogin) {
-  if (!sb || !user) return;
-  const { data, error } = await sb.from('places').select('id,name,note,addr,cat,lat,lng').order('created_at');
-  if (error) { console.warn(error); toast('Gagal ambil data dari server.'); return; }
-  const remote = data.map(fromRow);
-  if (firstLogin) {
-    const ids = new Set(remote.map(p => p.id));
-    const local = places.filter(p => !ids.has(p.id)).map(p => isUuid(p.id) ? p : { ...p, id: newId() });
-    if (local.length) {
-      await remoteUpsert(local);
-      remote.push(...local);
-      toast(`${local.length} tempat dari HP ini di-upload.`);
+let pulling = false;
+async function pull() {
+  if (!sb || pulling || dlg.open) return;
+  pulling = true;
+  try {
+    const { data, error } = await sb.from('places').select('id,name,note,addr,cat,lat,lng').order('created_at');
+    if (error) { console.warn(error); toast('Gagal ambil data dari server.'); return; }
+    const remote = data.map(fromRow);
+    let migrated = false;
+    try { migrated = localStorage.getItem(KEY + ':migrated') === '1'; } catch {}
+    if (!migrated) {
+      const ids = new Set(remote.map(p => p.id));
+      const local = places.filter(p => !ids.has(p.id)).map(p => isUuid(p.id) ? p : { ...p, id: newId() });
+      if (local.length) {
+        await remoteUpsert(local);
+        remote.push(...local);
+        toast(`${local.length} tempat dari device ini di-upload.`);
+      }
+      try { localStorage.setItem(KEY + ':migrated', '1'); } catch {}
     }
+    if (JSON.stringify(remote) !== JSON.stringify(places)) {
+      places = remote;
+      save(); render();
+    }
+  } finally {
+    pulling = false;
   }
-  places = remote;
-  save(); render();
 }
-
-function drawAcct() {
-  const b = $('btnAcct');
-  b.style.display = sb ? '' : 'none';
-  b.classList.toggle('in', !!user);
-  if (user) b.textContent = (user.email || '?').charAt(0).toUpperCase();
-}
-
-$('btnAcct').addEventListener('click', async () => {
-  if (user) {
-    if (confirm(`Keluar dari ${user.email}? Data tetap aman di akun.`)) await sb.auth.signOut();
-    return;
-  }
-  $('authForm').reset();
-  $('authSubmit').disabled = false;
-  $('authEmailWrap').style.display = '';
-  $('authSubmit').style.display = '';
-  $('authInfo').textContent = 'Masukin email. Kami kirim link login, tanpa password. Data kamu tersimpan di akun dan sama di semua HP.';
-  $('authDlg').showModal();
-});
-const closeAuth = () => $('authDlg').close();
-$('authX').addEventListener('click', closeAuth);
-$('authCancel').addEventListener('click', closeAuth);
-
-$('authForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const email = $('authEmail').value.trim();
-  if (!/^\S+@\S+\.\S+$/.test(email)) { $('authEmail').focus(); return; }
-  $('authSubmit').disabled = true;
-  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
-  $('authSubmit').disabled = false;
-  if (error) { $('authInfo').textContent = 'Gagal kirim: ' + error.message; return; }
-  $('authInfo').textContent = `Link login udah dikirim ke ${email}. Buka email itu di HP/browser ini, terus klik link-nya.`;
-  $('authEmailWrap').style.display = 'none';
-  $('authSubmit').style.display = 'none';
-});
 
 if (sb) {
-  sb.auth.onAuthStateChange((event, session) => {
-    const was = user;
-    user = session ? session.user : null;
-    drawAcct();
-    if (user && (!was || was.id !== user.id)) {
-      setTimeout(() => pull(true), 0);
-      if (event === 'SIGNED_IN') toast('Masuk sebagai ' + user.email);
-    }
-    if (!user && was) toast('Udah keluar. Data di HP ini tetap ada.');
-  });
-  addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(false); });
+  pull();
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
+  setInterval(() => { if (document.visibilityState === 'visible') pull(); }, 20000);
 }
-drawAcct();
 
 // PWA
 let installEvt = null;
