@@ -1,4 +1,4 @@
-const VERSION = 'makan-dekat-v5';
+const VERSION = 'makan-dekat-v6';
 const TILES = 'makan-dekat-tiles';
 const TILE_LIMIT = 400;
 
@@ -36,7 +36,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
 
   if (/(^|\.)(googleapis|gstatic)\.com$/.test(url.hostname) && !url.hostname.startsWith('fonts.')) return;
-  if (url.hostname === 'api.geoapify.com' || url.hostname === 'photon.komoot.io' || url.hostname === 'nominatim.openstreetmap.org') return;
+  if (url.hostname.endsWith('.supabase.co') || url.hostname === 'api.geoapify.com' || url.hostname === 'photon.komoot.io' || url.hostname === 'nominatim.openstreetmap.org') return;
 
   const isConfig = url.origin === self.location.origin && url.pathname.endsWith('/config.js');
   if (req.mode === 'navigate' || isConfig) {

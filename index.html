@@ -44,6 +44,7 @@ svg{width:20px;height:20px;flex:none}
 #status.ok{color:var(--ink)}
 #status.ok::before{content:"";width:8px;height:8px;border-radius:50%;background:#22b35e;display:inline-block;margin-right:6px}
 .locate{position:fixed;z-index:500;right:12px;bottom:calc(var(--sheetH) + 12px);width:48px;height:48px;border-radius:50%;border:0;background:var(--sheet);color:var(--acc);box-shadow:0 4px 18px #0003;display:grid;place-items:center;transition:bottom .3s}
+.locate.on{background:var(--acc);color:#fff}
 .me{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 0 #1a73e880;animation:pulse 2s infinite}
 @keyframes pulse{70%{box-shadow:0 0 0 16px #1a73e800}100%{box-shadow:0 0 0 0 #1a73e800}}
 .pin{width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--acc);border:3px solid #fff;box-shadow:0 3px 10px #0004;display:grid;place-items:center}
@@ -57,7 +58,7 @@ svg{width:20px;height:20px;flex:none}
   <div class="pill brand"><i></i>Makan Dekat</div>
   <div class="pill" id="status">Cari lokasi…</div>
 </div>
-<button class="locate" id="btnLocate" aria-label="Ke lokasi saya">
+<button class="locate on" id="btnLocate" aria-label="Ikuti lokasi saya" aria-pressed="true">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
 </button>
 
@@ -74,6 +75,9 @@ svg{width:20px;height:20px;flex:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:none;font-size:14px;font-weight:600}
 .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#cats{padding-bottom:8px}
+#cats .chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.cat{display:inline-block;margin-top:2px;font-size:11px;font-weight:700;color:var(--acc)}
 .list{list-style:none;margin:0;padding:0 12px 16px;overflow-y:auto;flex:1;overscroll-behavior:contain}
 .item{display:flex;gap:12px;align-items:center;padding:12px;border-radius:16px;cursor:pointer}
 .item:hover,.item:focus-visible{background:var(--card);outline:none}
@@ -91,6 +95,11 @@ svg{width:20px;height:20px;flex:none}
 .empty{text-align:center;color:var(--mut);padding:28px 16px}
 .empty b{display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
 #btnInstall{display:none}
+.acct{width:44px;height:44px;padding:0;justify-content:center;font-weight:800}
+.acct.in{background:var(--ink);color:var(--bg)}
+.toast{position:fixed;z-index:2000;left:50%;top:calc(var(--safeT) + 64px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;box-shadow:0 6px 20px #0003;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+.auth p{margin:0;color:var(--mut);font-size:14px}
 @media(max-width:899px){.sheet.open{--sheetH:86dvh;height:86dvh}}
 @media(min-width:900px){
   :root{--sheetH:0px}
@@ -108,11 +117,15 @@ svg{width:20px;height:20px;flex:none}
     <h2>Terdekat<span id="count">—</span></h2>
     <div style="display:flex;gap:8px">
       <button class="btn" id="btnInstall">Pasang</button>
+      <button class="btn acct" id="btnAcct" aria-label="Akun & sinkron">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg>
+      </button>
       <button class="btn pri" id="btnAdd">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14"/></svg>Tambah
       </button>
     </div>
   </div>
+  <div class="chips" id="cats"></div>
   <div class="chips" id="chips"></div>
   <ul class="list" id="list"></ul>
 </section>
@@ -141,13 +154,19 @@ dialog::backdrop{background:#0008}
 #pickMap{height:min(34dvh,280px);border-radius:16px;overflow:hidden}
 .here{position:absolute;z-index:500;right:10px;bottom:10px;min-height:38px;font-size:13px;box-shadow:0 3px 12px #0003;background:var(--sheet)}
 #coord{font-size:13px;color:var(--mut);margin:0}
+.fcats{display:flex;flex-wrap:wrap;gap:8px}
+.fcats label{position:relative}
+.fcats input{position:absolute;opacity:0;pointer-events:none}
+.fcats span{display:inline-flex;align-items:center;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--ink);cursor:pointer}
+.fcats input:checked+span{background:var(--acc);border-color:var(--acc);color:#fff}
+.fcats input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
 .df{display:flex;gap:8px;padding:12px 18px calc(14px + var(--safeB));border-top:1px solid var(--line)}
 .df .btn{flex:1;justify-content:center}
 </style>
 <dialog id="dlg">
   <form class="dlg" id="form" novalidate>
     <div class="dh">
-      <h3>Tambah tempat</h3>
+      <h3 id="dlgTitle">Tambah tempat</h3>
       <button type="button" class="ib" id="btnX" aria-label="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div class="db">
@@ -169,6 +188,7 @@ dialog::backdrop{background:#0008}
       <p id="coord">Cari, ketuk peta, atau geser pin buat titik pas.</p>
       <label class="f">Nama tempat<input id="fName" required placeholder="Bakmi GM"></label>
       <label class="f">Catatan / menu andalan<input id="fNote" placeholder="Bakmi ayam, pangsit goreng"></label>
+      <div class="f">Kategori<div class="fcats" id="fCats"></div></div>
     </div>
     <div class="df">
       <button type="button" class="btn" id="btnCancel">Batal</button>
@@ -178,12 +198,32 @@ dialog::backdrop{background:#0008}
 </dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<dialog id="authDlg">
+  <form class="dlg auth" id="authForm" novalidate>
+    <div class="dh">
+      <h3 id="authTitle">Masuk buat sinkron</h3>
+      <button type="button" class="ib" id="authX" aria-label="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="db">
+      <p id="authInfo">Masukin email. Kami kirim link login, tanpa password. Data kamu tersimpan di akun dan sama di semua HP.</p>
+      <label class="f" id="authEmailWrap">Email<input id="authEmail" type="email" autocomplete="email" inputmode="email" placeholder="nama@gmail.com"></label>
+    </div>
+    <div class="df">
+      <button type="button" class="btn" id="authCancel">Batal</button>
+      <button type="submit" class="btn pri" id="authSubmit">Kirim link</button>
+    </div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script>
 {
 const KEY = 'makan-dekat-v1';
 const JKT = [-6.2, 106.83];
 const RADII = [[1, '1 km'], [3, '3 km'], [5, '5 km'], [10, '10 km'], [0, 'Semua']];
+const CATS = ['Bakmi/Mie', 'Nasi', 'Sate', 'Bakso', 'Ayam', 'Seafood', 'Kopi', 'Dessert', 'Lainnya'];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initial = s => esc((s || '?').trim().charAt(0).toUpperCase());
@@ -192,8 +232,9 @@ let places = [];
 try { places = JSON.parse(localStorage.getItem(KEY)) || []; } catch { places = []; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(places)); } catch {} };
 
-let radius = 5;
-try { radius = +(localStorage.getItem(KEY + ':r') ?? 5); } catch {}
+let radius = 5, catFilter = '';
+try { radius = +(localStorage.getItem(KEY + ':r') ?? 5); catFilter = localStorage.getItem(KEY + ':c') || ''; } catch {}
+let follow = true;
 
 let me = null, acc = 0;
 const tiles = () => L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
@@ -213,6 +254,20 @@ function distKm(a, b) {
 }
 const fmt = km => km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km';
 
+function drawCats() {
+  const used = CATS.filter(c => places.some(p => p.cat === c));
+  if (catFilter && !used.includes(catFilter)) catFilter = '';
+  $('cats').style.display = used.length ? '' : 'none';
+  $('cats').innerHTML = ['', ...used].map(c => `<button class="chip${c === catFilter ? ' on' : ''}" data-c="${esc(c)}">${c ? esc(c) : 'Semua kategori'}</button>`).join('');
+}
+$('cats').addEventListener('click', e => {
+  const b = e.target.closest('[data-c]');
+  if (!b) return;
+  catFilter = b.dataset.c;
+  try { localStorage.setItem(KEY + ':c', catFilter); } catch {}
+  render();
+});
+
 function drawChips() {
   $('chips').innerHTML = RADII.map(([v, t]) => `<button class="chip${v === radius ? ' on' : ''}" data-r="${v}">${v ? '≤ ' + t : t}</button>`).join('');
 }
@@ -225,10 +280,12 @@ $('chips').addEventListener('click', e => {
 });
 
 const ICON_ROUTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 11l18-8-8 18-2-8z"/></svg>';
+const ICON_EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 const ICON_DEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
 
 function render() {
-  let rows = places.map(p => ({ ...p, d: me ? distKm(me, p) : null }));
+  drawCats();
+  let rows = places.filter(p => !catFilter || p.cat === catFilter).map(p => ({ ...p, d: me ? distKm(me, p) : null }));
   if (me) {
     if (radius) rows = rows.filter(p => p.d <= radius);
     rows.sort((a, b) => a.d - b.d);
@@ -252,28 +309,33 @@ function render() {
       <div class="txt">
         <b>${esc(p.name)}</b>
         ${p.note ? `<span>${esc(p.note)}</span>` : ''}
+        ${p.cat ? `<small class="cat">${esc(p.cat)}</small>` : ''}
         ${p.addr ? `<small>${esc(p.addr)}</small>` : ''}
       </div>
       <div class="side">
         ${p.d != null ? `<span class="dist">${fmt(p.d)}</span>` : ''}
         <div class="acts">
           <a class="ib" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}" target="_blank" rel="noopener" aria-label="Rute">${ICON_ROUTE}</a>
+          <button class="ib" data-edit="${esc(p.id)}" aria-label="Edit">${ICON_EDIT}</button>
           <button class="ib" data-del="${esc(p.id)}" aria-label="Hapus">${ICON_DEL}</button>
         </div>
       </div>
     </li>`).join('')
     : `<li class="empty">${places.length
-        ? `<b>Ngga ada yang dekat</b>Coba perbesar radius.`
+        ? `<b>Ngga ada yang cocok</b>Coba perbesar radius atau ganti kategori.`
         : `<b>Belum ada tempat</b>Tekan Tambah buat simpan rekomendasi pertama.`}</li>`;
 }
 
 $('list').addEventListener('click', e => {
+  const ed = e.target.closest('[data-edit]');
+  if (ed) { openForm(places.find(x => x.id === ed.dataset.edit)); return; }
   const del = e.target.closest('[data-del]');
   if (del) {
     const p = places.find(x => x.id === del.dataset.del);
     if (p && confirm(`Hapus "${p.name}"?`)) {
       places = places.filter(x => x.id !== p.id);
       save(); render();
+      remoteDelete(p.id);
     }
     return;
   }
@@ -282,6 +344,7 @@ $('list').addEventListener('click', e => {
   const m = li && markers.get(li.dataset.id);
   if (m) {
     $('sheet').classList.remove('open');
+    setFollow(false);
     map.flyTo(m.getLatLng(), 17, { duration: .6 });
     m.openPopup();
   }
@@ -293,9 +356,16 @@ $('handle').addEventListener('click', () => {
   setTimeout(() => map.invalidateSize(), 320);
 });
 
+function setFollow(on) {
+  follow = on;
+  $('btnLocate').classList.toggle('on', on);
+  $('btnLocate').setAttribute('aria-pressed', on);
+}
 $('btnLocate').addEventListener('click', () => {
-  if (me) map.flyTo(me, 16, { duration: .6 });
+  setFollow(true);
+  if (me) map.flyTo(me, Math.max(map.getZoom(), 16), { duration: .6 });
 });
+map.on('dragstart', () => setFollow(false));
 
 function setStatus(text, ok) {
   $('status').textContent = text;
@@ -322,7 +392,8 @@ function onPos(pos) {
   } else {
     meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(acc);
   }
-  if (!centered) { map.setView(me, 15); centered = true; }
+  if (!centered) { map.setView(me, 16); centered = true; }
+  else if (follow) map.panTo(me, { animate: true, duration: .5 });
   render();
 }
 
@@ -361,11 +432,23 @@ function setPick(latlng) {
   $('coord').textContent = `Titik: ${picked.lat}, ${picked.lng} · geser pin kalau kurang pas`;
 }
 
-function openAdd() {
+let editingId = null;
+$('fCats').innerHTML = CATS.map(c => `<label><input type="radio" name="cat" value="${esc(c)}"><span>${esc(c)}</span></label>`).join('');
+
+function openForm(p) {
   $('form').reset(); picked = null; suggs = []; drawSugg();
+  editingId = p ? p.id : null;
+  $('dlgTitle').textContent = p ? 'Edit tempat' : 'Tambah tempat';
   $('coord').textContent = 'Cari, ketuk peta, atau geser pin buat titik pas.';
+  if (p) {
+    $('fName').value = p.name;
+    $('fNote').value = p.note || '';
+    $('fAddr').value = p.addr || '';
+    const r = document.querySelector(`#fCats input[value="${CSS.escape(p.cat || '')}"]`);
+    if (r) r.checked = true;
+  }
   dlg.showModal();
-  const center = me || JKT, z = me ? 16 : 12;
+  const center = p ? [p.lat, p.lng] : (me || JKT), z = p || me ? 17 : 12;
   if (!pickMap) {
     pickMap = L.map('pickMap', { zoomControl: false }).setView(center, z);
     tiles().addTo(pickMap);
@@ -374,9 +457,12 @@ function openAdd() {
     if (pickMarker) { pickMarker.remove(); pickMarker = null; }
     pickMap.setView(center, z);
   }
-  setTimeout(() => pickMap.invalidateSize(), 60);
+  setTimeout(() => {
+    pickMap.invalidateSize();
+    if (p) setPick({ lat: p.lat, lng: p.lng });
+  }, 60);
 }
-$('btnAdd').addEventListener('click', openAdd);
+$('btnAdd').addEventListener('click', () => openForm());
 
 const close = () => dlg.close();
 $('btnCancel').addEventListener('click', close);
@@ -621,15 +707,125 @@ $('form').addEventListener('submit', e => {
   const name = $('fName').value.trim();
   if (!picked) { $('coord').textContent = 'Pilih titik lokasinya dulu.'; return; }
   if (!name) { $('fName').focus(); return; }
-  places.push({
-    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+  const data = {
     name,
     note: $('fNote').value.trim(),
     addr: $('fAddr').value.trim(),
+    cat: (document.querySelector('#fCats input:checked') || {}).value || '',
     ...picked
-  });
+  };
+  let saved;
+  if (editingId) {
+    places = places.map(x => x.id === editingId ? (saved = { ...x, ...data }) : x);
+  } else {
+    places.push(saved = { id: newId(), ...data });
+  }
   save(); render(); close();
+  remoteUpsert([saved]);
 });
+
+// Sinkron Supabase
+const CFG = window.APP_CONFIG || {};
+const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase
+  ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey)
+  : null;
+let user = null, toastT = null;
+
+function toast(msg) {
+  $('toast').textContent = msg;
+  $('toast').classList.add('show');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => $('toast').classList.remove('show'), 2600);
+}
+
+function newId() {
+  return crypto.randomUUID ? crypto.randomUUID()
+    : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+}
+const isUuid = id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+const toRow = p => ({ id: p.id, name: p.name, note: p.note || '', addr: p.addr || '', cat: p.cat || '', lat: p.lat, lng: p.lng, updated_at: new Date().toISOString() });
+const fromRow = r => ({ id: r.id, name: r.name, note: r.note, addr: r.addr, cat: r.cat, lat: r.lat, lng: r.lng });
+
+async function remoteUpsert(list) {
+  if (!sb || !user || !list.length) return;
+  const { error } = await sb.from('places').upsert(list.map(toRow));
+  if (error) { console.warn(error); toast('Gagal sinkron. Tersimpan di HP dulu.'); }
+}
+
+async function remoteDelete(id) {
+  if (!sb || !user) return;
+  const { error } = await sb.from('places').delete().eq('id', id);
+  if (error) { console.warn(error); toast('Gagal hapus di server.'); }
+}
+
+async function pull(firstLogin) {
+  if (!sb || !user) return;
+  const { data, error } = await sb.from('places').select('id,name,note,addr,cat,lat,lng').order('created_at');
+  if (error) { console.warn(error); toast('Gagal ambil data dari server.'); return; }
+  const remote = data.map(fromRow);
+  if (firstLogin) {
+    const ids = new Set(remote.map(p => p.id));
+    const local = places.filter(p => !ids.has(p.id)).map(p => isUuid(p.id) ? p : { ...p, id: newId() });
+    if (local.length) {
+      await remoteUpsert(local);
+      remote.push(...local);
+      toast(`${local.length} tempat dari HP ini di-upload.`);
+    }
+  }
+  places = remote;
+  save(); render();
+}
+
+function drawAcct() {
+  const b = $('btnAcct');
+  b.style.display = sb ? '' : 'none';
+  b.classList.toggle('in', !!user);
+  if (user) b.textContent = (user.email || '?').charAt(0).toUpperCase();
+}
+
+$('btnAcct').addEventListener('click', async () => {
+  if (user) {
+    if (confirm(`Keluar dari ${user.email}? Data tetap aman di akun.`)) await sb.auth.signOut();
+    return;
+  }
+  $('authForm').reset();
+  $('authSubmit').disabled = false;
+  $('authEmailWrap').style.display = '';
+  $('authSubmit').style.display = '';
+  $('authInfo').textContent = 'Masukin email. Kami kirim link login, tanpa password. Data kamu tersimpan di akun dan sama di semua HP.';
+  $('authDlg').showModal();
+});
+const closeAuth = () => $('authDlg').close();
+$('authX').addEventListener('click', closeAuth);
+$('authCancel').addEventListener('click', closeAuth);
+
+$('authForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('authEmail').value.trim();
+  if (!/^\S+@\S+\.\S+$/.test(email)) { $('authEmail').focus(); return; }
+  $('authSubmit').disabled = true;
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
+  $('authSubmit').disabled = false;
+  if (error) { $('authInfo').textContent = 'Gagal kirim: ' + error.message; return; }
+  $('authInfo').textContent = `Link login udah dikirim ke ${email}. Buka email itu di HP/browser ini, terus klik link-nya.`;
+  $('authEmailWrap').style.display = 'none';
+  $('authSubmit').style.display = 'none';
+});
+
+if (sb) {
+  sb.auth.onAuthStateChange((event, session) => {
+    const was = user;
+    user = session ? session.user : null;
+    drawAcct();
+    if (user && (!was || was.id !== user.id)) {
+      setTimeout(() => pull(true), 0);
+      if (event === 'SIGNED_IN') toast('Masuk sebagai ' + user.email);
+    }
+    if (!user && was) toast('Udah keluar. Data di HP ini tetap ada.');
+  });
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(false); });
+}
+drawAcct();
 
 // PWA
 let installEvt = null;
