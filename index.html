@@ -135,6 +135,8 @@ dialog::backdrop{background:#0008}
 #sugg li{padding:10px 12px;border-radius:10px;cursor:pointer;font-size:15px;font-weight:600;color:var(--ink)}
 #sugg li:hover,#sugg li.on{background:var(--card)}
 #sugg small{display:block;color:var(--mut);font-weight:500;font-size:13px}
+#sugg li.by{cursor:default;padding:6px 12px;font-size:11px;font-weight:500;color:var(--mut);text-align:right}
+#sugg li.by:hover{background:none}
 .mapbox{position:relative}
 #pickMap{height:min(34dvh,280px);border-radius:16px;overflow:hidden}
 .here{position:absolute;z-index:500;right:10px;bottom:10px;min-height:38px;font-size:13px;box-shadow:0 3px 12px #0003;background:var(--sheet)}
@@ -176,6 +178,7 @@ dialog::backdrop{background:#0008}
 </dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="config.js"></script>
 <script>
 {
 const KEY = 'makan-dekat-v1';
@@ -390,7 +393,48 @@ $('fName').addEventListener('input', () => {
   if (pickMarker) pickMarker.setIcon(pinIcon($('fName').value || '+'));
 });
 
-// Autocomplete alamat (Photon / OSM)
+// Google Places (kalau ada API key), fallback ke Photon / Nominatim
+const GKEY = (window.APP_CONFIG || {}).googleMapsKey || '';
+let gPlaces = null, gToken = null;
+
+if (GKEY) {
+  (g=>{var h,a,k,p="The Google Maps JavaScript API",c="google",l="importLibrary",q="__ib__",m=document,b=window;b=b[c]||(b[c]={});var d=b.maps||(b.maps={}),r=new Set,e=new URLSearchParams,u=()=>h||(h=new Promise(async(f,n)=>{await (a=m.createElement("script"));e.set("libraries",[...r]+"");for(k in g)e.set(k.replace(/[A-Z]/g,t=>"_"+t[0].toLowerCase()),g[k]);e.set("callback",c+".maps."+q);a.src=`https://maps.${c}apis.com/maps/api/js?`+e;d[q]=f;a.onerror=()=>h=n(Error(p+" could not load."));a.nonce=m.querySelector("script[nonce]")?.nonce||"";m.head.append(a)}));d[l]?console.warn(p+" only loads once. Ignoring:",g):d[l]=(f,...n)=>r.add(f)&&u().then(()=>d[l](f,...n))})({ key: GKEY, v: 'weekly', language: 'id', region: 'ID' });
+  google.maps.importLibrary('places')
+    .then(lib => { gPlaces = lib; gToken = new lib.AutocompleteSessionToken(); })
+    .catch(err => console.warn('Google Places gagal dimuat', err));
+}
+
+const biasCenter = () => {
+  const c = me || (pickMap && pickMap.getCenter()) || { lat: JKT[0], lng: JKT[1] };
+  return { lat: +c.lat, lng: +c.lng };
+};
+
+async function googleSuggest(q) {
+  const { suggestions } = await gPlaces.AutocompleteSuggestion.fetchAutocompleteSuggestions({
+    input: q,
+    sessionToken: gToken,
+    includedRegionCodes: ['id'],
+    language: 'id',
+    locationBias: { center: biasCenter(), radius: 30000 }
+  });
+  return suggestions.filter(s => s.placePrediction).map(s => {
+    const p = s.placePrediction;
+    return { name: p.mainText?.text || p.text.text, sub: p.secondaryText?.text || '', isPoi: true, pred: p };
+  });
+}
+
+async function googleText(q) {
+  const { places } = await gPlaces.Place.searchByText({
+    textQuery: q,
+    fields: ['displayName', 'formattedAddress', 'location'],
+    locationBias: { center: biasCenter(), radius: 30000 },
+    region: 'id',
+    language: 'id',
+    maxResultCount: 6
+  });
+  return places.map(pl => ({ name: pl.displayName, sub: pl.formattedAddress || '', isPoi: true, lat: pl.location.lat(), lng: pl.location.lng() }));
+}
+
 let suggs = [], active = -1, timer = null, ctrl = null;
 
 const label = p => [p.street && (p.street + (p.housenumber ? ' ' + p.housenumber : '')), p.district || p.locality, p.city || p.county, p.state].filter(Boolean).join(', ');
@@ -399,20 +443,48 @@ function drawSugg() {
   $('sugg').innerHTML = suggs.map((s, i) => `
     <li data-i="${i}" class="${i === active ? 'on' : ''}">
       ${esc(s.name)}<small>${esc(s.sub)}</small>
-    </li>`).join('');
+    </li>`).join('') + (suggs.length && gPlaces ? '<li class="by">Hasil dari Google</li>' : '');
 }
 
-function choose(i) {
+async function choose(i) {
   const s = suggs[i];
   if (!s) return;
+  suggs = []; active = -1; drawSugg();
   $('fAddr').value = s.sub ? `${s.name}, ${s.sub}` : s.name;
   if (!$('fName').value.trim() && s.isPoi) $('fName').value = s.name;
+  if (s.pred) {
+    $('coord').textContent = 'Ambil titik…';
+    try {
+      const place = s.pred.toPlace();
+      await place.fetchFields({ fields: ['location', 'formattedAddress'] });
+      s.lat = place.location.lat();
+      s.lng = place.location.lng();
+      if (place.formattedAddress) $('fAddr').value = place.formattedAddress;
+      gToken = new gPlaces.AutocompleteSessionToken();
+    } catch (err) {
+      console.warn(err);
+      $('coord').textContent = 'Gagal ambil titik. Ketuk peta aja.';
+      return;
+    }
+  }
   setPick({ lat: s.lat, lng: s.lng });
   if (pickMarker) pickMarker.setIcon(pinIcon($('fName').value || '+'));
-  suggs = []; active = -1; drawSugg();
 }
 
 async function search(q, quiet) {
+  if (gPlaces) {
+    try {
+      const res = await googleSuggest(q);
+      if ($('fAddr').value.trim() !== q && !quiet) return 0;
+      suggs = res; active = -1; drawSugg();
+      if (!suggs.length && !quiet) $('coord').textContent = 'Ngga ketemu. Tekan tombol Cari.';
+      return suggs.length;
+    } catch (err) {
+      console.warn(err);
+      if (!quiet) $('coord').textContent = 'Google Places error. Cek API key.';
+      return 0;
+    }
+  }
   ctrl?.abort();
   ctrl = new AbortController();
   const c = me || (pickMap && pickMap.getCenter());
@@ -462,8 +534,13 @@ async function searchNow() {
   ctrl?.abort();
   $('coord').textContent = 'Mencari…';
   $('fAddr').blur();
-  let n = await search(q, true);
-  if (!n) {
+  let n = 0;
+  if (gPlaces) {
+    try { suggs = await googleText(q); active = -1; n = suggs.length; }
+    catch (err) { console.warn(err); }
+  }
+  if (!n) n = await search(q, true);
+  if (!n && !gPlaces) {
     try { n = await searchNominatim(q); }
     catch { n = 0; }
   }

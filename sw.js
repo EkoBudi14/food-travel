@@ -1,4 +1,4 @@
-const VERSION = 'makan-dekat-v3';
+const VERSION = 'makan-dekat-v4';
 const TILES = 'makan-dekat-tiles';
 const TILE_LIMIT = 400;
 
@@ -6,6 +6,7 @@ const SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './config.js',
   './icon-192.png',
   './icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
@@ -34,14 +35,17 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
+  if (/(^|\.)(googleapis|gstatic)\.com$/.test(url.hostname) && !url.hostname.startsWith('fonts.')) return;
   if (url.hostname === 'photon.komoot.io' || url.hostname === 'nominatim.openstreetmap.org') return;
 
-  if (req.mode === 'navigate') {
+  const isConfig = url.origin === self.location.origin && url.pathname.endsWith('/config.js');
+  if (req.mode === 'navigate' || isConfig) {
+    const key = isConfig ? './config.js' : './index.html';
     e.respondWith(
       fetch(req).then(res => {
-        if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put('./index.html', copy)); }
+        if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(key, copy)); }
         return res;
-      }).catch(() => caches.match('./index.html'))
+      }).catch(() => caches.match(key))
     );
     return;
   }
