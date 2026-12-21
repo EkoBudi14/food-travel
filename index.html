@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Makan Dekat</title>
+<meta name="description" content="Simpan rekomendasi tempat makan dan lihat yang paling dekat dari posisimu sekarang.">
+<meta name="theme-color" content="#E4402B">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Makan Dekat">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;800&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+  --acc:#E4402B;--acc-ink:#fff;--sun:#FFB627;
+  --bg:#ffffff;--ink:#17171a;--mut:#6d6d75;--line:#ececef;--card:#f5f5f7;--sheet:#ffffff;
+  --sheetH:46dvh;--safeT:env(safe-area-inset-top);--safeB:env(safe-area-inset-bottom);
+}
+@media(prefers-color-scheme:dark){:root{--bg:#111113;--ink:#f4f4f6;--mut:#9d9da6;--line:#26262b;--card:#1c1c20;--sheet:#151518}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+svg{width:20px;height:20px;flex:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#map{position:fixed;inset:0;z-index:0;background:var(--card)}
+.leaflet-control-attribution{font-size:10px}
+.top{position:fixed;z-index:500;top:calc(var(--safeT) + 12px);left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.pill{pointer-events:auto;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--sheet);box-shadow:0 4px 18px #0002;font-size:13px;font-weight:600}
+.brand{font-size:16px;font-weight:800;letter-spacing:-.02em}
+.brand i{width:10px;height:10px;border-radius:50%;background:var(--acc)}
+#status{color:var(--mut)}
+#status.ok{color:var(--ink)}
+#status.ok::before{content:"";width:8px;height:8px;border-radius:50%;background:#22b35e;display:inline-block;margin-right:6px}
+.locate{position:fixed;z-index:500;right:12px;bottom:calc(var(--sheetH) + 12px);width:48px;height:48px;border-radius:50%;border:0;background:var(--sheet);color:var(--acc);box-shadow:0 4px 18px #0003;display:grid;place-items:center;transition:bottom .3s}
+.me{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 0 #1a73e880;animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 16px #1a73e800}100%{box-shadow:0 0 0 0 #1a73e800}}
+.pin{width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--acc);border:3px solid #fff;box-shadow:0 3px 10px #0004;display:grid;place-items:center}
+.pin b{transform:rotate(45deg);color:#fff;font:800 13px "Plus Jakarta Sans",sans-serif}
+.pin.hot{background:var(--sun)}
+.pin.hot b{color:#17171a}
+.leaflet-popup-content{font:14px/1.4 "Plus Jakarta Sans",sans-serif;margin:10px 14px}
+</style>
+<div id="map"></div>
+<div class="top">
+  <div class="pill brand"><i></i>Makan Dekat</div>
+  <div class="pill" id="status">Cari lokasi…</div>
+</div>
+<button class="locate" id="btnLocate" aria-label="Ke lokasi saya">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+</button>
+
+<style>
+.sheet{position:fixed;z-index:600;left:0;right:0;bottom:0;height:var(--sheetH);background:var(--sheet);border-radius:22px 22px 0 0;box-shadow:0 -6px 30px #0002;display:flex;flex-direction:column;transition:height .3s;padding-bottom:var(--safeB)}
+.handle{border:0;background:none;padding:10px 0 4px;display:grid;place-items:center;width:100%}
+.handle::before{content:"";width:40px;height:5px;border-radius:9px;background:var(--line)}
+.sh{padding:4px 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sh h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.sh h2 span{display:block;font-size:13px;font-weight:500;color:var(--mut);letter-spacing:0}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:999px;border:0;background:var(--card);font-weight:600;font-size:15px;white-space:nowrap}
+.btn.pri{background:var(--acc);color:var(--acc-ink)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:0 16px 12px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:none;font-size:14px;font-weight:600}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.list{list-style:none;margin:0;padding:0 12px 16px;overflow-y:auto;flex:1;overscroll-behavior:contain}
+.item{display:flex;gap:12px;align-items:center;padding:12px;border-radius:16px;cursor:pointer}
+.item:hover,.item:focus-visible{background:var(--card);outline:none}
+.av{flex:none;width:44px;height:44px;border-radius:14px;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:800;font-size:18px}
+.item:first-child .av{background:var(--sun);color:#17171a}
+.txt{flex:1;display:grid}
+.txt b{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.txt span,.txt small{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side{display:grid;justify-items:end;gap:4px}
+.dist{font-weight:800;font-size:15px;color:var(--acc)}
+.acts{display:flex;gap:2px}
+.ib{width:36px;height:36px;border-radius:50%;border:0;background:none;color:var(--mut);display:grid;place-items:center;text-decoration:none}
+.ib:hover{background:var(--line);color:var(--ink)}
+.ib svg{width:18px;height:18px}
+.empty{text-align:center;color:var(--mut);padding:28px 16px}
+.empty b{display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
+#btnInstall{display:none}
+@media(max-width:899px){.sheet.open{--sheetH:86dvh;height:86dvh}}
+@media(min-width:900px){
+  :root{--sheetH:0px}
+  #map{left:400px}
+  .top{left:412px}
+  .sheet{top:0;right:auto;width:400px;height:100%;border-radius:0;box-shadow:1px 0 0 var(--line);padding-top:var(--safeT)}
+  .handle{display:none}
+  .sh{padding-top:22px}
+  .locate{bottom:24px;right:20px}
+}
+</style>
+<section class="sheet" id="sheet">
+  <button class="handle" id="handle" aria-label="Buka/tutup daftar"></button>
+  <div class="sh">
+    <h2>Terdekat<span id="count">—</span></h2>
+    <div style="display:flex;gap:8px">
+      <button class="btn" id="btnInstall">Pasang</button>
+      <button class="btn pri" id="btnAdd">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14"/></svg>Tambah
+      </button>
+    </div>
+  </div>
+  <div class="chips" id="chips"></div>
+  <ul class="list" id="list"></ul>
+</section>
+
+<style>
+dialog{border:0;padding:0;background:var(--sheet);color:var(--ink);width:min(560px,100vw);max-width:100vw;max-height:100dvh;border-radius:22px}
+dialog::backdrop{background:#0008}
+@media(max-width:600px){dialog{margin:auto 0 0;border-radius:22px 22px 0 0;width:100vw}}
+.dlg{display:flex;flex-direction:column;max-height:92dvh}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:18px 18px 6px}
+.dh h3{margin:0;font-size:20px;font-weight:800}
+.db{padding:8px 18px 12px;overflow-y:auto;display:grid;gap:12px}
+.f{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--mut)}
+.f input{width:100%;min-height:48px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-size:16px;color:var(--ink)}
+.f input:focus{outline:2px solid var(--acc);outline-offset:-1px;background:var(--bg)}
+.srow{display:flex;gap:8px}
+.ac{position:relative;flex:1}
+#sugg{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:1000;list-style:none;margin:0;padding:6px;background:var(--sheet);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px #0003;max-height:240px;overflow:auto}
+#sugg:empty{display:none}
+#sugg li{padding:10px 12px;border-radius:10px;cursor:pointer;font-size:15px;font-weight:600;color:var(--ink)}
+#sugg li:hover,#sugg li.on{background:var(--card)}
+#sugg small{display:block;color:var(--mut);font-weight:500;font-size:13px}
+.mapbox{position:relative}
+#pickMap{height:min(34dvh,280px);border-radius:16px;overflow:hidden}
+.here{position:absolute;z-index:500;right:10px;bottom:10px;min-height:38px;font-size:13px;box-shadow:0 3px 12px #0003;background:var(--sheet)}
+#coord{font-size:13px;color:var(--mut);margin:0}
+.df{display:flex;gap:8px;padding:12px 18px calc(14px + var(--safeB));border-top:1px solid var(--line)}
+.df .btn{flex:1;justify-content:center}
+</style>
+<dialog id="dlg">
+  <form class="dlg" id="form" novalidate>
+    <div class="dh">
+      <h3>Tambah tempat</h3>
+      <button type="button" class="ib" id="btnX" aria-label="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="db">
+      <label class="f">Cari tempat atau alamat
+        <div class="srow">
+          <div class="ac">
+            <input id="fAddr" placeholder="Contoh: Bakmi GM Cikini" autocomplete="off" enterkeyhint="search">
+            <ul id="sugg"></ul>
+          </div>
+          <button type="button" class="btn pri" id="btnSearch" aria-label="Cari">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          </button>
+        </div>
+      </label>
+      <div class="mapbox">
+        <div id="pickMap"></div>
+        <button type="button" class="btn here" id="btnHere">Pakai lokasi saya</button>
+      </div>
+      <p id="coord">Cari, ketuk peta, atau geser pin buat titik pas.</p>
+      <label class="f">Nama tempat<input id="fName" required placeholder="Bakmi GM"></label>
+      <label class="f">Catatan / menu andalan<input id="fNote" placeholder="Bakmi ayam, pangsit goreng"></label>
+    </div>
+    <div class="df">
+      <button type="button" class="btn" id="btnCancel">Batal</button>
+      <button type="submit" class="btn pri">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const KEY = 'makan-dekat-v1';
+const JKT = [-6.2, 106.83];
+const RADII = [[1, '1 km'], [3, '3 km'], [5, '5 km'], [10, '10 km'], [0, 'Semua']];
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const initial = s => esc((s || '?').trim().charAt(0).toUpperCase());
+
+let places = [];
+try { places = JSON.parse(localStorage.getItem(KEY)) || []; } catch { places = []; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(places)); } catch {} };
+
+let radius = 5;
+try { radius = +(localStorage.getItem(KEY + ':r') ?? 5); } catch {}
+
+let me = null, acc = 0;
+const tiles = () => L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+const pinIcon = (name, hot) => L.divIcon({ className: '', html: `<div class="pin${hot ? ' hot' : ''}"><b>${initial(name)}</b></div>`, iconSize: [34, 34], iconAnchor: [17, 41], popupAnchor: [0, -38] });
+
+const map = L.map('map', { zoomControl: false }).setView(JKT, 12);
+tiles().addTo(map);
+const placeLayer = L.layerGroup().addTo(map);
+const markers = new Map();
+let meMarker = null, meCircle = null, centered = false;
+
+function distKm(a, b) {
+  const R = 6371, r = x => x * Math.PI / 180;
+  const dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const fmt = km => km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km';
+
+function drawChips() {
+  $('chips').innerHTML = RADII.map(([v, t]) => `<button class="chip${v === radius ? ' on' : ''}" data-r="${v}">${v ? '≤ ' + t : t}</button>`).join('');
+}
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest('[data-r]');
+  if (!b) return;
+  radius = +b.dataset.r;
+  try { localStorage.setItem(KEY + ':r', radius); } catch {}
+  drawChips(); render();
+});
+
+const ICON_ROUTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 11l18-8-8 18-2-8z"/></svg>';
+const ICON_DEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
+
+function render() {
+  let rows = places.map(p => ({ ...p, d: me ? distKm(me, p) : null }));
+  if (me) {
+    if (radius) rows = rows.filter(p => p.d <= radius);
+    rows.sort((a, b) => a.d - b.d);
+  }
+
+  placeLayer.clearLayers(); markers.clear();
+  rows.forEach((p, i) => {
+    const m = L.marker([p.lat, p.lng], { icon: pinIcon(p.name, me && i === 0) })
+      .bindPopup(`<b>${esc(p.name)}</b>${p.note ? '<br>' + esc(p.note) : ''}${p.d != null ? '<br><b style="color:#E4402B">' + fmt(p.d) + '</b>' : ''}`)
+      .addTo(placeLayer);
+    markers.set(p.id, m);
+  });
+
+  $('count').textContent = me
+    ? `${rows.length} tempat${radius ? ' dalam ' + radius + ' km' : ''}`
+    : `${places.length} tempat tersimpan`;
+
+  $('list').innerHTML = rows.length ? rows.map(p => `
+    <li class="item" tabindex="0" data-id="${esc(p.id)}">
+      <div class="av">${initial(p.name)}</div>
+      <div class="txt">
+        <b>${esc(p.name)}</b>
+        ${p.note ? `<span>${esc(p.note)}</span>` : ''}
+        ${p.addr ? `<small>${esc(p.addr)}</small>` : ''}
+      </div>
+      <div class="side">
+        ${p.d != null ? `<span class="dist">${fmt(p.d)}</span>` : ''}
+        <div class="acts">
+          <a class="ib" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}" target="_blank" rel="noopener" aria-label="Rute">${ICON_ROUTE}</a>
+          <button class="ib" data-del="${esc(p.id)}" aria-label="Hapus">${ICON_DEL}</button>
+        </div>
+      </div>
+    </li>`).join('')
+    : `<li class="empty">${places.length
+        ? `<b>Ngga ada yang dekat</b>Coba perbesar radius.`
+        : `<b>Belum ada tempat</b>Tekan Tambah buat simpan rekomendasi pertama.`}</li>`;
+}
+
+$('list').addEventListener('click', e => {
+  const del = e.target.closest('[data-del]');
+  if (del) {
+    const p = places.find(x => x.id === del.dataset.del);
+    if (p && confirm(`Hapus "${p.name}"?`)) {
+      places = places.filter(x => x.id !== p.id);
+      save(); render();
+    }
+    return;
+  }
+  if (e.target.closest('a')) return;
+  const li = e.target.closest('[data-id]');
+  const m = li && markers.get(li.dataset.id);
+  if (m) {
+    $('sheet').classList.remove('open');
+    map.flyTo(m.getLatLng(), 17, { duration: .6 });
+    m.openPopup();
+  }
+});
+$('list').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.click(); });
+
+$('handle').addEventListener('click', () => {
+  $('sheet').classList.toggle('open');
+  setTimeout(() => map.invalidateSize(), 320);
+});
+
+$('btnLocate').addEventListener('click', () => {
+  if (me) map.flyTo(me, 16, { duration: .6 });
+});
+
+function setStatus(text, ok) {
+  $('status').textContent = text;
+  $('status').classList.toggle('ok', !!ok);
+}
+
+const GEO = { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 };
+let watchId = null;
+
+function locMsg(err) {
+  if (!window.isSecureContext) return 'Lokasi butuh HTTPS. Buka lewat link Vercel.';
+  if (err.code === 1) return 'Izin lokasi ditolak. Izinkan di pengaturan situs browser.';
+  if (err.code === 2) return 'Posisi ngga ketemu. Nyalain GPS/Location HP.';
+  return 'Lokasi kelamaan. Coba lagi.';
+}
+
+function onPos(pos) {
+  me = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  acc = pos.coords.accuracy;
+  setStatus(`±${Math.round(acc)} m`, true);
+  if (!meMarker) {
+    meCircle = L.circle(me, { radius: acc, color: '#1a73e8', weight: 1, fillOpacity: .08, interactive: false }).addTo(map);
+    meMarker = L.marker(me, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), zIndexOffset: 1000 }).addTo(map);
+  } else {
+    meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(acc);
+  }
+  if (!centered) { map.setView(me, 15); centered = true; }
+  render();
+}
+
+function startWatch() {
+  if (!('geolocation' in navigator)) { setStatus('Lokasi tidak didukung'); return; }
+  if (!window.isSecureContext) { setStatus('Butuh HTTPS'); return; }
+  if (watchId != null) navigator.geolocation.clearWatch(watchId);
+  setStatus('Cari lokasi…');
+  watchId = navigator.geolocation.watchPosition(onPos, err => {
+    setStatus(err.code === 1 ? 'Izin ditolak · ketuk' : 'Lokasi gagal · ketuk');
+    render();
+  }, GEO);
+}
+
+function locateOnce() {
+  return new Promise((ok, fail) => {
+    if (!('geolocation' in navigator) || !window.isSecureContext) return fail({ code: 0 });
+    navigator.geolocation.getCurrentPosition(p => { onPos(p); ok(me); }, fail, GEO);
+  });
+}
+
+$('status').addEventListener('click', () => { if (!me) startWatch(); });
+startWatch();
+
+// Form tambah
+const dlg = $('dlg');
+let pickMap = null, pickMarker = null, picked = null;
+
+function setPick(latlng) {
+  picked = { lat: +(+latlng.lat).toFixed(6), lng: +(+latlng.lng).toFixed(6) };
+  if (!pickMarker) {
+    pickMarker = L.marker(picked, { draggable: true, icon: pinIcon($('fName').value || '+') }).addTo(pickMap);
+    pickMarker.on('dragend', () => setPick(pickMarker.getLatLng()));
+  } else pickMarker.setLatLng(picked);
+  pickMap.flyTo(picked, Math.max(pickMap.getZoom(), 17), { duration: .4 });
+  $('coord').textContent = `Titik: ${picked.lat}, ${picked.lng} · geser pin kalau kurang pas`;
+}
+
+function openAdd() {
+  $('form').reset(); picked = null; suggs = []; drawSugg();
+  $('coord').textContent = 'Cari, ketuk peta, atau geser pin buat titik pas.';
+  dlg.showModal();
+  const center = me || JKT, z = me ? 16 : 12;
+  if (!pickMap) {
+    pickMap = L.map('pickMap', { zoomControl: false }).setView(center, z);
+    tiles().addTo(pickMap);
+    pickMap.on('click', e => setPick(e.latlng));
+  } else {
+    if (pickMarker) { pickMarker.remove(); pickMarker = null; }
+    pickMap.setView(center, z);
+  }
+  setTimeout(() => pickMap.invalidateSize(), 60);
+}
+$('btnAdd').addEventListener('click', openAdd);
+
+const close = () => dlg.close();
+$('btnCancel').addEventListener('click', close);
+$('btnX').addEventListener('click', close);
+
+$('btnHere').addEventListener('click', async () => {
+  if (me) { setPick(me); return; }
+  $('coord').textContent = 'Ambil lokasi…';
+  try { setPick(await locateOnce()); startWatch(); }
+  catch (err) { $('coord').textContent = locMsg(err); }
+});
+
+$('fName').addEventListener('input', () => {
+  if (pickMarker) pickMarker.setIcon(pinIcon($('fName').value || '+'));
+});
+
+// Autocomplete alamat (Photon / OSM)
+let suggs = [], active = -1, timer = null, ctrl = null;
+
+const label = p => [p.street && (p.street + (p.housenumber ? ' ' + p.housenumber : '')), p.district || p.locality, p.city || p.county, p.state].filter(Boolean).join(', ');
+
+function drawSugg() {
+  $('sugg').innerHTML = suggs.map((s, i) => `
+    <li data-i="${i}" class="${i === active ? 'on' : ''}">
+      ${esc(s.name)}<small>${esc(s.sub)}</small>
+    </li>`).join('');
+}
+
+function choose(i) {
+  const s = suggs[i];
+  if (!s) return;
+  $('fAddr').value = s.sub ? `${s.name}, ${s.sub}` : s.name;
+  if (!$('fName').value.trim() && s.isPoi) $('fName').value = s.name;
+  setPick({ lat: s.lat, lng: s.lng });
+  if (pickMarker) pickMarker.setIcon(pinIcon($('fName').value || '+'));
+  suggs = []; active = -1; drawSugg();
+}
+
+async function search(q, quiet) {
+  ctrl?.abort();
+  ctrl = new AbortController();
+  const c = me || (pickMap && pickMap.getCenter());
+  const bias = c ? `&lat=${c.lat.toFixed(5)}&lon=${c.lng.toFixed(5)}` : '';
+  try {
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6${bias}`, { signal: ctrl.signal });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const { features = [] } = await r.json();
+    suggs = features.filter(f => !f.properties.countrycode || f.properties.countrycode === 'ID').map(f => {
+      const p = f.properties;
+      return {
+        name: p.name || label(p),
+        sub: p.name ? label(p) : '',
+        isPoi: !!p.name && p.osm_key !== 'place' && p.osm_key !== 'highway',
+        lat: f.geometry.coordinates[1],
+        lng: f.geometry.coordinates[0]
+      };
+    });
+    active = -1; drawSugg();
+    if (!suggs.length && !quiet) $('coord').textContent = 'Ngga ketemu. Tekan tombol Cari buat cari lebih luas.';
+    return suggs.length;
+  } catch (err) {
+    if (err.name !== 'AbortError' && !quiet) $('coord').textContent = 'Saran belum muncul. Tekan tombol Cari.';
+    return 0;
+  }
+}
+
+// Cadangan: Nominatim (cuma dipakai pas tombol Cari, bukan per ketikan)
+async function searchNominatim(q) {
+  const c = me || (pickMap && pickMap.getCenter());
+  const box = c ? `&viewbox=${c.lng - .5},${c.lat + .5},${c.lng + .5},${c.lat - .5}` : '';
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=id&accept-language=id&q=${encodeURIComponent(q)}${box}`);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const data = await r.json();
+  suggs = data.map(h => {
+    const [name, ...rest] = h.display_name.split(', ');
+    return { name: h.name || name, sub: rest.slice(0, 4).join(', '), isPoi: !!h.name && h.category !== 'highway' && h.category !== 'place', lat: +h.lat, lng: +h.lon };
+  });
+  active = -1; drawSugg();
+  return suggs.length;
+}
+
+async function searchNow() {
+  const q = $('fAddr').value.trim();
+  if (!q) return;
+  clearTimeout(timer);
+  ctrl?.abort();
+  $('coord').textContent = 'Mencari…';
+  $('fAddr').blur();
+  let n = await search(q, true);
+  if (!n) {
+    try { n = await searchNominatim(q); }
+    catch { n = 0; }
+  }
+  if (n) choose(0);
+  else $('coord').textContent = navigator.onLine
+    ? 'Ngga ketemu. Coba kata lain (misal "GM Cikini Raya") atau ketuk peta.'
+    : 'Lagi offline. Ketuk peta aja.';
+}
+$('btnSearch').addEventListener('click', searchNow);
+
+$('fAddr').addEventListener('input', e => {
+  clearTimeout(timer);
+  const q = e.target.value.trim();
+  if (q.length < 3) { suggs = []; drawSugg(); return; }
+  timer = setTimeout(() => search(q), 350);
+});
+
+$('fAddr').addEventListener('keydown', e => {
+  if (!suggs.length) {
+    if (e.key === 'Enter') { e.preventDefault(); searchNow(); }
+    return;
+  }
+  if (e.key === 'ArrowDown') { active = (active + 1) % suggs.length; drawSugg(); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { active = (active - 1 + suggs.length) % suggs.length; drawSugg(); e.preventDefault(); }
+  else if (e.key === 'Enter') { choose(active < 0 ? 0 : active); e.preventDefault(); }
+  else if (e.key === 'Escape') { suggs = []; drawSugg(); }
+});
+
+$('sugg').addEventListener('pointerdown', e => {
+  const li = e.target.closest('li');
+  if (li) { e.preventDefault(); choose(+li.dataset.i); }
+});
+
+$('fAddr').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('fAddr')) { suggs = []; drawSugg(); } }, 150));
+
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = $('fName').value.trim();
+  if (!picked) { $('coord').textContent = 'Pilih titik lokasinya dulu.'; return; }
+  if (!name) { $('fName').focus(); return; }
+  places.push({
+    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+    name,
+    note: $('fNote').value.trim(),
+    addr: $('fAddr').value.trim(),
+    ...picked
+  });
+  save(); render(); close();
+});
+
+// PWA
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); installEvt = e;
+  $('btnInstall').style.display = 'inline-flex';
+});
+$('btnInstall').addEventListener('click', async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  await installEvt.userChoice;
+  installEvt = null; $('btnInstall').style.display = 'none';
+});
+if ('serviceWorker' in navigator) {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+
+addEventListener('resize', () => map.invalidateSize());
+drawChips();
+render();
+}
+</script>
+</body>
+</html>

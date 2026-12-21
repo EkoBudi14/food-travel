@@ -1,0 +1,17 @@
+{
+  "name": "Makan Dekat",
+  "short_name": "Makan Dekat",
+  "description": "Rekomendasi tempat makan terdekat dari posisimu.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#E4402B",
+  "theme_color": "#E4402B",
+  "lang": "id",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
