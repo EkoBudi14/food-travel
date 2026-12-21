@@ -394,7 +394,8 @@ $('fName').addEventListener('input', () => {
 });
 
 // Google Places (kalau ada API key), fallback ke Photon / Nominatim
-const GKEY = (window.APP_CONFIG || {}).googleMapsKey || '';
+const GEOKEY = (window.APP_CONFIG || {}).geoapifyKey || '';
+const GKEY = GEOKEY ? '' : ((window.APP_CONFIG || {}).googleMapsKey || '');
 let gPlaces = null, gToken = null;
 
 if (GKEY) {
@@ -435,6 +436,20 @@ async function googleText(q) {
   return places.map(pl => ({ name: pl.displayName, sub: pl.formattedAddress || '', isPoi: true, lat: pl.location.lat(), lng: pl.location.lng() }));
 }
 
+async function geoapify(path, q, signal) {
+  const c = biasCenter();
+  const r = await fetch(`https://api.geoapify.com/v1/geocode/${path}?text=${encodeURIComponent(q)}&filter=countrycode:id&bias=proximity:${c.lng},${c.lat}&lang=id&limit=6&format=json&apiKey=${GEOKEY}`, { signal });
+  if (!r.ok) throw new Error('Geoapify HTTP ' + r.status);
+  const { results = [] } = await r.json();
+  return results.map(h => ({
+    name: h.name || h.address_line1 || h.formatted,
+    sub: h.name ? (h.formatted || '').replace(h.name + ', ', '') : (h.address_line2 || ''),
+    isPoi: !!h.name && h.result_type === 'amenity',
+    lat: h.lat,
+    lng: h.lon
+  }));
+}
+
 let suggs = [], active = -1, timer = null, ctrl = null;
 
 const label = p => [p.street && (p.street + (p.housenumber ? ' ' + p.housenumber : '')), p.district || p.locality, p.city || p.county, p.state].filter(Boolean).join(', ');
@@ -443,7 +458,7 @@ function drawSugg() {
   $('sugg').innerHTML = suggs.map((s, i) => `
     <li data-i="${i}" class="${i === active ? 'on' : ''}">
       ${esc(s.name)}<small>${esc(s.sub)}</small>
-    </li>`).join('') + (suggs.length && gPlaces ? '<li class="by">Hasil dari Google</li>' : '');
+    </li>`).join('') + (suggs.length && gPlaces ? '<li class="by">Hasil dari Google</li>' : suggs.length && GEOKEY ? '<li class="by">Powered by Geoapify</li>' : '');
 }
 
 async function choose(i) {
@@ -472,6 +487,22 @@ async function choose(i) {
 }
 
 async function search(q, quiet) {
+  if (GEOKEY) {
+    ctrl?.abort();
+    ctrl = new AbortController();
+    try {
+      const res = await geoapify('autocomplete', q, ctrl.signal);
+      if ($('fAddr').value.trim() !== q && !quiet) return 0;
+      suggs = res; active = -1; drawSugg();
+      if (!suggs.length && !quiet) $('coord').textContent = 'Ngga ketemu. Tekan tombol Cari.';
+      return suggs.length;
+    } catch (err) {
+      if (err.name === 'AbortError') return 0;
+      console.warn(err);
+      if (!quiet) $('coord').textContent = 'Geoapify error. Cek API key.';
+      return 0;
+    }
+  }
   if (gPlaces) {
     try {
       const res = await googleSuggest(q);
@@ -535,12 +566,16 @@ async function searchNow() {
   $('coord').textContent = 'Mencari…';
   $('fAddr').blur();
   let n = 0;
-  if (gPlaces) {
+  if (GEOKEY) {
+    try { suggs = await geoapify('search', q); active = -1; n = suggs.length; }
+    catch (err) { console.warn(err); }
+  }
+  if (!n && gPlaces) {
     try { suggs = await googleText(q); active = -1; n = suggs.length; }
     catch (err) { console.warn(err); }
   }
   if (!n) n = await search(q, true);
-  if (!n && !gPlaces) {
+  if (!n) {
     try { n = await searchNominatim(q); }
     catch { n = 0; }
   }
