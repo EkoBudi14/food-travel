@@ -5,6 +5,9 @@ Pakai:
     pip install duckdb
     python scripts/build_places.py              # rilis Overture terbaru
     python scripts/build_places.py --release 2026-12-16.0
+    python scripts/build_places.py --force      # bikin ulang walau rilisnya sama
+
+Otomatis tiap bulan lewat .github/workflows/update-places.yml.
 
 Isi file: tempat makan & minum di kotak DKI Jakarta (sama dengan AREA di index.html).
 Data © Overture Maps Foundation (CDLA-Permissive 2.0 / ODbL untuk bagian dari OpenStreetMap).
@@ -77,6 +80,7 @@ def norm(s):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--release', help='misal 2026-12-16.0 (default: terbaru)')
+    ap.add_argument('--force', action='store_true', help='tetap bikin ulang walau rilisnya sama')
     args = ap.parse_args()
 
     con = duckdb.connect()
@@ -88,6 +92,15 @@ def main():
                        "ORDER BY r DESC").fetchall()
         rel = rels[0][0]
     print('Rilis Overture:', rel)
+
+    # Sudah pakai rilis ini? Ngga usah ubah apa-apa (biar ngga ada commit kosong)
+    if OUT.exists() and not args.force:
+        try:
+            if json.loads(OUT.read_text(encoding='utf-8')).get('v') == rel:
+                print('Data sudah rilis terbaru, ngga ada yang diubah.')
+                return
+        except ValueError:
+            pass
 
     x0, y0, x1, y1 = AREA
     rows = con.sql(f"""

@@ -1,0 +1,47 @@
+# Update data tempat makan Jakarta dari Overture Maps tiap bulan.
+# Overture rilis sekitar pertengahan bulan; dicek tanggal 22 dan 28.
+# Kalau rilisnya masih sama, ngga ada commit. Bisa juga dijalankan manual
+# dari tab Actions -> "Update data tempat" -> Run workflow.
+name: Update data tempat
+
+on:
+  schedule:
+    - cron: '0 1 22,28 * *'   # 08:00 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-places
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Pasang DuckDB
+        run: pip install 'duckdb==2.0.*'
+
+      - name: Ambil data Overture terbaru
+        run: python scripts/build_places.py
+
+      - name: Commit kalau ada data baru
+        run: |
+          if git diff --quiet; then
+            echo "Ngga ada data baru."
+            exit 0
+          fi
+          REL=$(python -c "import json;print(json.load(open('data/places-jkt.json',encoding='utf-8'))['v'])")
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/places-jkt.json sw.js
+          git commit -m "update data tempat Overture $REL"
+          git push
