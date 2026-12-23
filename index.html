@@ -28,6 +28,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta 
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 svg{width:20px;height:20px;flex:none}
+/* Scrollbar disembunyikan (tetap bisa di-scroll pakai jari/wheel/trackpad) */
+.list,.db,#sugg{scrollbar-width:none;-ms-overflow-style:none}
+.list::-webkit-scrollbar,.db::-webkit-scrollbar,#sugg::-webkit-scrollbar{display:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
