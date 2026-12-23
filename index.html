@@ -647,6 +647,7 @@ function openForm(p) {
     $('fNote').value = p.note || '';
     $('fAddr').value = p.addr || '';
   }
+  loadOvt();
   formExtra = [];
   drawFormCats(p ? p.cat : '');
   showNewCat(false);
@@ -761,6 +762,50 @@ async function geoapifyLoose(path, q, signal) {
 }
 const looseMsg = (q, res) => res.loose ? `"${q}" ngga ada persis. Ini hasil "${res.loose}" di Jakarta.` : null;
 
+// Data tempat makan Jakarta dari Overture Maps: file statis, dicari langsung di HP.
+// Bikin ulang pakai scripts/build_places.py.
+const normText = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+let ovt = null, ovtLoad = null;
+
+function loadOvt() {
+  if (!ovtLoad) {
+    ovtLoad = fetch('data/places-jkt.json')
+      .then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
+      .then(d => {
+        ovt = d.p.map(([name, lat, lng, addr, cat]) => ({ name, lat, lng, addr, cat: cat >= 0 ? d.cats[cat] : '', n: ' ' + normText(name), a: normText(addr) }));
+        return ovt;
+      })
+      .catch(err => { console.warn('Data Overture gagal dimuat', err); ovtLoad = null; return null; });
+  }
+  return ovtLoad;
+}
+
+// Tiap kata harus ada di nama atau alamat, minimal satu di nama.
+// Kosong? Buang kata dari belakang (misal "cfc metro" -> "cfc"), tandai .loose
+function ovtSearch(q, limit = 8) {
+  const all = normText(q).split(' ').filter(Boolean);
+  if (!ovt || !all.length) return [];
+  const c = me || biasCenter();
+  for (let k = all.length; k >= 1; k--) {
+    const toks = all.slice(0, k);
+    const hits = [];
+    for (const p of ovt) {
+      let inName = 0, ok = true;
+      for (const t of toks) {
+        if (p.n.includes(' ' + t)) inName++;       // awal kata di nama
+        else if (!p.a.includes(t) && !p.n.includes(t)) { ok = false; break; }
+      }
+      if (ok && inName) hits.push({ p, full: inName === toks.length, d: distKm(c, p) });
+    }
+    if (!hits.length) continue;
+    hits.sort((x, y) => (y.full - x.full) || (x.d - y.d));
+    const res = hits.slice(0, limit).map(({ p, full }) => ({ name: p.name, sub: p.addr, isPoi: true, lat: p.lat, lng: p.lng, cat: p.cat, hit: full, src: 'ovt' }));
+    if (k < all.length) res.loose = toks.join(' ');
+    return res;
+  }
+  return [];
+}
+
 let suggs = [], active = -1, timer = null, ctrl = null;
 
 const label = p => [p.street && (p.street + (p.housenumber ? ' ' + p.housenumber : '')), p.district || p.locality, p.city || p.county, p.state].filter(Boolean).join(', ');
@@ -778,7 +823,10 @@ function drawSugg() {
     <li data-i="${i}" class="${i === active ? 'on' : ''}">
       <span>${esc(s.name)}</span>${km != null ? `<span class="km">${fmt(km)}</span>` : ''}<small>${esc(s.sub)}</small>
     </li>`;
-  }).join('') + (suggs.length && gPlaces ? '<li class="by">Hasil dari Google</li>' : suggs.length && GEOKEY ? '<li class="by">Powered by Geoapify</li>' : '');
+  }).join('') + (!suggs.length ? ''
+    : suggs[0].src === 'ovt' ? '<li class="by">Data © Overture Maps</li>'
+    : gPlaces ? '<li class="by">Hasil dari Google</li>'
+    : GEOKEY ? '<li class="by">Powered by Geoapify</li>' : '');
 }
 
 async function choose(i) {
@@ -787,6 +835,8 @@ async function choose(i) {
   suggs = []; active = -1; drawSugg();
   $('fAddr').value = s.sub ? `${s.name}, ${s.sub}` : s.name;
   if (!$('fName').value.trim() && s.isPoi) $('fName').value = s.name;
+  // Kategori ditebak dari data Overture, kalau belum dipilih
+  if (s.cat && !formCat()) drawFormCats(s.cat);
   if (s.pred) {
     $('coord').textContent = 'Ambil titik…';
     try {
@@ -806,7 +856,25 @@ async function choose(i) {
   if (pickMarker) pickMarker.setIcon(pinIcon($('fName').value || '+'));
 }
 
+function showSugg(q, res, quiet) {
+  ctrl?.abort();
+  suggs = res; active = -1; drawSugg();
+  if (!quiet) $('coord').textContent = looseMsg(q, res) || 'Pilih yang pas, atau ketuk peta.';
+  return suggs.length;
+}
+
+// 1. Overture lokal  2. online (Geoapify dst.)  3. kalau online cuma hasil mirip, pakai hasil mirip Overture
 async function search(q, quiet) {
+  if (!ovt) loadOvt(); // belum siap: jangan ditunggu, pakai online dulu
+  const local = ovtSearch(q);
+  if (local.length && !local.loose) return showSugg(q, local, quiet);
+  const n = await searchOnline(q, quiet);
+  if ($('fAddr').value.trim() !== q && !quiet) return 0;
+  if ((!n || suggs.loose) && local.length) return showSugg(q, local, quiet);
+  return n;
+}
+
+async function searchOnline(q, quiet) {
   if (GEOKEY) {
     ctrl?.abort();
     ctrl = new AbortController();
@@ -888,7 +956,9 @@ async function searchNow() {
   $('coord').textContent = 'Mencari…';
   $('fAddr').blur();
   let n = 0;
-  if (GEOKEY) {
+  const local = ovtSearch(q, 12);
+  if (local.length && !local.loose) { suggs = local; active = -1; n = local.length; }
+  if (!n && GEOKEY) {
     try { suggs = await geoapifyLoose('search', q); active = -1; n = suggs.length; }
     catch (err) { console.warn(err); }
   }
@@ -901,6 +971,7 @@ async function searchNow() {
     try { n = await searchNominatim(q); }
     catch { n = 0; }
   }
+  if ((!n || suggs.loose) && local.length) { suggs = local; active = -1; n = local.length; }
   if (n === 1) choose(0);
   else if (n) {
     drawSugg();

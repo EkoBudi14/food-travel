@@ -1,4 +1,4 @@
-const VERSION = 'makan-dekat-v7';
+const VERSION = 'makan-dekat-v8';
 const TILES = 'makan-dekat-tiles';
 const TILE_LIMIT = 400;
 
@@ -46,6 +46,21 @@ self.addEventListener('fetch', e => {
         if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(key, copy)); }
         return res;
       }).catch(() => caches.match(key))
+    );
+    return;
+  }
+
+  // Data tempat (besar): ambil dari cache dulu, ngga diunduh ulang tiap buka.
+  // Data baru masuk waktu VERSION dinaikkan (scripts/build_places.py otomatis naikin).
+  if (url.origin === self.location.origin && url.pathname.includes('/data/')) {
+    e.respondWith(
+      caches.open(VERSION).then(async cache => {
+        const hit = await cache.match(req, { ignoreSearch: true });
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res.ok) cache.put(req, res.clone());
+        return res;
+      })
     );
     return;
   }
