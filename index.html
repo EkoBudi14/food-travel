@@ -90,6 +90,30 @@ svg{width:20px;height:20px;flex:none}
 .fbtn i{font-style:normal;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--acc);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center}
 .chip .x{font-size:17px;line-height:1;opacity:.7}
 .fnote{margin:0;font-size:13px;color:var(--mut)}
+.item .dist{flex:none}
+/* Halaman detail di dalam sheet */
+.sheet.det>.sh,.sheet.det>.srch,.sheet.det>#fbar,.sheet.det>.list{display:none}
+.detail{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.detail::-webkit-scrollbar{display:none}
+.dhd{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:10px;padding:2px 16px 14px;background:var(--sheet);touch-action:none}
+.dhd .back{flex:none;width:40px;height:40px;margin-left:-8px;color:var(--ink)}
+.dhd .back svg{width:24px;height:24px}
+.dtt{flex:1;min-width:0}
+.dtt h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.15;overflow-wrap:anywhere}
+.dbody{display:grid;gap:14px;padding:0 16px 24px}
+.ddist{margin:0;color:var(--mut);font-size:14px}
+.ddist b{color:var(--acc)}
+.btn svg{width:18px;height:18px}
+.btn.big{justify-content:center;min-height:52px;font-size:16px;text-decoration:none}
+.dacts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.dacts .btn{flex-direction:column;justify-content:center;gap:4px;min-height:64px;padding:0 8px;font-size:13px}
+.btn.danger{color:var(--acc)}
+.dbody section{display:grid;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
+.dbody h4{margin:0;font-size:13px;font-weight:700;color:var(--mut)}
+.dbody p{margin:0;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.drate{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap}
+.drate small{color:var(--mut);font-size:12px}
+.pin.sel{transform:rotate(-45deg) scale(1.3)}
 .cat{display:inline-block;margin-top:2px;font-size:11px;font-weight:700;color:var(--acc)}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:3px;font-size:12px;font-weight:700;color:var(--mut)}
 .meta .cat{margin:0}
@@ -104,9 +128,7 @@ svg{width:20px;height:20px;flex:none}
 .txt{flex:1;display:grid}
 .txt b{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .txt span,.txt small{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.side{display:grid;justify-items:end;gap:4px}
 .dist{font-weight:800;font-size:15px;color:var(--acc)}
-.acts{display:flex;gap:2px}
 .ib{width:34px;height:34px;border-radius:50%;border:0;background:none;color:var(--mut);display:grid;place-items:center;text-decoration:none}
 .ib:hover{background:var(--line);color:var(--ink)}
 .ib svg{width:18px;height:18px}
@@ -146,6 +168,7 @@ svg{width:20px;height:20px;flex:none}
   <div class="srch"><input id="q" type="search" placeholder="Cari nama, menu, alamat…" aria-label="Cari tempat tersimpan" autocomplete="off" enterkeyhint="search"></div>
   <div class="chips" id="fbar"></div>
   <ul class="list" id="list"></ul>
+  <div class="detail" id="detail" hidden></div>
 </section>
 
 <style>
@@ -299,7 +322,7 @@ let follow = true;
 
 let me = null, acc = 0;
 const tiles = () => L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', keepBuffer: 4, updateWhenZooming: false });
-const pinIcon = (name, hot, want) => L.divIcon({ className: '', html: `<div class="pin${hot ? ' hot' : want ? ' want' : ''}"><b>${initial(name)}</b></div>`, iconSize: [34, 34], iconAnchor: [17, 41], popupAnchor: [0, -38] });
+const pinIcon = (name, hot, want, sel) => L.divIcon({ className: '', html: `<div class="pin${hot ? ' hot' : want ? ' want' : ''}${sel ? ' sel' : ''}"><b>${initial(name)}</b></div>`, iconSize: [34, 34], iconAnchor: [17, 41], popupAnchor: [0, -38] });
 
 // zoomSnap 0 = pinch zoom halus tanpa loncat ke level bulat
 const map = L.map('map', { zoomControl: false, zoomSnap: 0, zoomDelta: .5, wheelPxPerZoomLevel: 90, inertiaDeceleration: 2200, easeLinearity: .15 }).setView(JKT, 12);
@@ -445,16 +468,18 @@ function render() {
   const rows = filteredRows();
   drawFbar();
 
-  // Ingat popup yang lagi kebuka, biar ngga ketutup tiap render (GPS update dll)
-  const openId = [...markers].find(([, m]) => m.isPopupOpen())?.[0];
   placeLayer.clearLayers(); markers.clear();
-  rows.forEach((p, i) => {
-    const m = L.marker([p.lat, p.lng], { icon: pinIcon(p.name, me && i === 0, p.status === 'want') })
-      .bindPopup(`<b>${esc(p.name)}</b>${metaHtml(p)}${p.note ? `<div>${esc(p.note)}</div>` : ''}${p.d != null ? `<div><b style="color:#E4402B">${fmt(p.d)}</b></div>` : ''}`)
+  // Tempat yang lagi dibuka detailnya tetap tampil di peta walau kena filter
+  const pins = detailId && !rows.some(p => p.id === detailId)
+    ? [...rows, ...places.filter(p => p.id === detailId).map(p => ({ ...p, d: me ? distKm(me, p) : null }))]
+    : rows;
+  pins.forEach((p, i) => {
+    const sel = p.id === detailId;
+    const m = L.marker([p.lat, p.lng], { icon: pinIcon(p.name, me && i === 0, p.status === 'want', sel), zIndexOffset: sel ? 900 : 0, title: p.name })
+      .on('click', () => openDetail(p.id))
       .addTo(placeLayer);
     markers.set(p.id, m);
   });
-  if (openId) markers.get(openId)?.openPopup();
 
   $('count').textContent = me
     ? `${rows.length} tempat${radius ? ' dalam ' + radius + ' km' : ''}`
@@ -469,41 +494,128 @@ function render() {
         ${metaHtml(p)}
         ${p.addr ? `<small>${esc(p.addr)}</small>` : ''}
       </div>
-      <div class="side">
-        ${p.d != null ? `<span class="dist">${fmt(p.d)}</span>` : ''}
-        <div class="acts">
-          <a class="ib" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}" target="_blank" rel="noopener" aria-label="Rute">${ICON_ROUTE}</a>
-          <button class="ib" data-share="${esc(p.id)}" aria-label="Bagikan">${ICON_SHARE}</button>
-          <button class="ib" data-edit="${esc(p.id)}" aria-label="Edit">${ICON_EDIT}</button>
-          <button class="ib" data-del="${esc(p.id)}" aria-label="Hapus">${ICON_DEL}</button>
-        </div>
-      </div>
+      ${p.d != null ? `<span class="dist">${fmt(p.d)}</span>` : ''}
     </li>`).join('')
     : `<li class="empty">${places.length
         ? `<b>Ngga ada yang cocok</b>${query ? 'Coba kata lain, atau ubah filter.' : 'Coba perbesar jarak atau ubah filter.'}`
         : `<b>Belum ada tempat</b>Tekan Tambah buat simpan rekomendasi pertama.`}</li>`;
+  if (detailId) drawDetail();
   if (focusId) tryFocus();
 }
 
 $('list').addEventListener('click', e => {
-  const sh = e.target.closest('[data-share]');
-  if (sh) { sharePlace(places.find(x => x.id === sh.dataset.share)); return; }
-  const ed = e.target.closest('[data-edit]');
-  if (ed) { openForm(places.find(x => x.id === ed.dataset.edit)); return; }
-  const del = e.target.closest('[data-del]');
-  if (del) {
-    delPlace(places.find(x => x.id === del.dataset.del));
+  const li = e.target.closest('[data-id]');
+  if (li) openDetail(li.dataset.id);
+});
+
+// ===== Halaman detail tempat (di dalam sheet) =====
+let detailId = null, detailKey = '';
+const routeUrl = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
+const ICON_BACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 5l-7 7 7 7"/></svg>';
+
+function openDetail(id) {
+  const p = places.find(x => x.id === id);
+  if (!p) return;
+  const wasOpen = !!detailId;
+  detailId = id; detailKey = '';
+  sheet.classList.add('det');
+  $('detail').hidden = false;
+  render();
+  $('detail').scrollTop = 0;
+  if (!wasOpen || snap === PEEK) setSnap(MID);
+  // Geser peta biar pin ada di tengah area peta yang kelihatan (di atas sheet)
+  setFollow(false);
+  const z = Math.max(map.getZoom(), 16);
+  const vis = mobile.matches ? sheet.offsetHeight - yFor(MID) : 0;
+  const pt = map.project([p.lat, p.lng], z).add([0, vis / 2]);
+  map.flyTo(map.unproject(pt, z), z, { duration: .6 });
+}
+
+function closeDetail() {
+  detailId = null; detailKey = '';
+  sheet.classList.remove('det');
+  $('detail').hidden = true;
+  render();
+  setSnap(snap === PEEK ? MID : snap);
+}
+
+function drawDetail() {
+  const p = places.find(x => x.id === detailId);
+  if (!p) { closeDetail(); return; }
+  const d = me ? distKm(me, p) : null;
+  // GPS update tiap detik: gambar ulang cuma kalau ada yang berubah
+  const key = JSON.stringify([p, d != null ? fmt(d) : '']);
+  if (key === detailKey) return;
+  detailKey = key;
+  const stars = [1, 2, 3, 4, 5].map(v =>
+    `<button type="button" class="star${v <= (p.rating || 0) ? ' on' : ''}" data-star="${v}" aria-label="${v} bintang">★</button>`).join('');
+  $('detail').innerHTML = `
+    <div class="dhd" id="dHead">
+      <button type="button" class="ib back" data-act="back" aria-label="Kembali ke daftar">${ICON_BACK}</button>
+      <div class="av">${initial(p.name)}</div>
+      <div class="dtt">
+        <h2>${esc(p.name)}</h2>
+        ${metaHtml(p)}
+      </div>
+    </div>
+    <div class="dbody">
+      ${d != null ? `<p class="ddist"><b>${fmt(d)}</b> dari posisimu</p>` : ''}
+      <a class="btn pri big" href="${routeUrl(p)}" target="_blank" rel="noopener">${ICON_ROUTE}Rute ke sini</a>
+      <div class="dacts">
+        <button type="button" class="btn" data-act="share">${ICON_SHARE}Bagikan</button>
+        <button type="button" class="btn" data-act="edit">${ICON_EDIT}Edit</button>
+        <button type="button" class="btn danger" data-act="del">${ICON_DEL}Hapus</button>
+      </div>
+      <section>
+        <h4>Status</h4>
+        <div class="opts">
+          <button type="button" class="opt" data-st="want" aria-pressed="${p.status === 'want'}">Mau coba</button>
+          <button type="button" class="opt" data-st="been" aria-pressed="${p.status === 'been'}">Udah pernah</button>
+        </div>
+        <div class="drate">
+          <div class="stars" role="group" aria-label="Kasih rating">${stars}</div>
+          <small>${p.rating ? 'Ketuk bintang yang sama buat hapus' : 'Ketuk bintang buat kasih rating'}</small>
+        </div>
+      </section>
+      ${p.note ? `<section><h4>Catatan</h4><p>${esc(p.note)}</p></section>` : ''}
+      ${p.addr ? `<section><h4>Alamat</h4><p>${esc(p.addr)}</p></section>` : ''}
+    </div>`;
+}
+
+// Ubah satu tempat langsung dari detail (status/rating), simpan + sinkron
+function patchPlace(id, patch) {
+  let saved = null;
+  places = places.map(x => x.id === id ? (saved = { ...x, ...patch }) : x);
+  if (!saved) return;
+  save(); render();
+  remoteUpsert([saved]);
+}
+
+$('detail').addEventListener('click', e => {
+  const p = places.find(x => x.id === detailId);
+  if (!p) return;
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (act === 'back') { closeDetail(); return; }
+  if (act === 'share') { sharePlace(p); return; }
+  if (act === 'edit') { openForm(p); return; }
+  if (act === 'del') { closeDetail(); delPlace(p); return; }
+  const st = e.target.closest('[data-st]')?.dataset.st;
+  if (st) {
+    const status = p.status === st ? '' : st;
+    patchPlace(p.id, { status, rating: status === 'want' ? 0 : p.rating || 0 });
     return;
   }
-  if (e.target.closest('a')) return;
-  const li = e.target.closest('[data-id]');
-  const m = li && markers.get(li.dataset.id);
-  if (m) {
-    setSnap(PEEK);
-    setFollow(false);
-    map.flyTo(m.getLatLng(), 17, { duration: .6 });
-    m.openPopup();
+  const star = +(e.target.closest('[data-star]')?.dataset.star || 0);
+  if (star) {
+    const rating = p.rating === star ? 0 : star;
+    // Kasih bintang = pasti udah pernah
+    patchPlace(p.id, { rating, status: rating ? 'been' : p.status });
+    if (rating) toast(`★ ${rating} buat ${p.name}`);
   }
+});
+
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && detailId && !document.querySelector('dialog[open]')) closeDetail();
 });
 // Share: link ke app (?p=id) yang langsung buka tempatnya
 async function sharePlace(p) {
@@ -528,13 +640,8 @@ function tryFocus() {
   // Buka semua filter biar tempatnya kelihatan
   query = ''; $('q').value = ''; catFilter = ''; statFilter = '';
   if (me && radius && distKm(me, p) > radius) radius = 0;
-  render();
-  const m = markers.get(p.id);
-  if (!m) return;
-  setFollow(false); centered = true;
-  setSnap(PEEK);
-  map.setView(m.getLatLng(), 17);
-  m.openPopup();
+  centered = true;
+  openDetail(p.id);
 }
 
 function focusMissing() {
@@ -555,7 +662,9 @@ let snap = MID, sheetY = 0, drag = null, dragged = false;
 // Tinggi bagian sheet yang kelihatan di tiap titik
 function snapVis() {
   const H = sheet.offsetHeight;
-  const peek = $('q').parentElement.offsetTop + $('q').parentElement.offsetHeight + 6;
+  // Posisi terkecil: sampai kotak cari (daftar) atau sampai judul tempat (detail)
+  const head = detailId ? $('dHead') : $('q').parentElement;
+  const peek = head ? head.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top + 6 : 120;
   return [Math.min(peek, H), Math.min(Math.max(innerHeight * .46, peek + 80), H), H];
 }
 const yFor = i => sheet.offsetHeight - snapVis()[i];
@@ -574,12 +683,15 @@ function setSnap(i) {
   if (!mobile.matches) return;
   placeSheet(yFor(i));
   // Daftar selalu bisa di-scroll (wheel/trackpad); balik ke atas kalau sheet dikecilkan
-  if (i === PEEK) list.scrollTop = 0;
+  if (i === PEEK) list.scrollTop = $('detail').scrollTop = 0;
 }
 
 function dragStart(x, y, target) {
   if (!mobile.matches) return;
-  drag = { x, y, y0: sheetY, st0: list.scrollTop, mode: null, fromList: !!target.closest('#list'), noDrag: !!target.closest('.chips, input'), hist: [[performance.now(), y]] };
+  // sc = bagian yang bisa di-scroll (daftar, atau isi detail)
+  const sc = detailId ? $('detail') : list;
+  const fromList = !!target.closest('#list') || (!!target.closest('#detail') && !target.closest('.dhd'));
+  drag = { x, y, y0: sheetY, sc, st0: sc.scrollTop, mode: null, fromList, noDrag: !!target.closest('.chips, .opts, input'), hist: [[performance.now(), y]] };
 }
 
 function dragMove(x, y, e) {
@@ -590,7 +702,7 @@ function dragMove(x, y, e) {
     // Geser horizontal (chips): biarkan browser
     if (drag.noDrag && Math.abs(dx) > Math.abs(dy)) { drag = null; return; }
     // Dari daftar: tarik turun saat daftar belum di atas, atau tarik naik saat sheet sudah penuh = scroll biasa
-    if (drag.fromList && (dy > 0 ? list.scrollTop > 0 : snap === FULL)) { drag = null; return; }
+    if (drag.fromList && (dy > 0 ? drag.sc.scrollTop > 0 : snap === FULL)) { drag = null; return; }
     drag.mode = 'sheet';
     document.body.classList.add('dragging');
   }
@@ -599,7 +711,7 @@ function dragMove(x, y, e) {
   let ny = drag.y0 + dy;
   if (ny < top && drag.fromList) {
     // Sheet sudah penuh tapi jari masih naik: lanjut scroll daftar, satu gerakan
-    list.scrollTop = drag.st0 + (top - ny);
+    drag.sc.scrollTop = drag.st0 + (top - ny);
     ny = top;
   }
   // Efek karet kalau lewat batas
