@@ -51,6 +51,8 @@ svg{width:20px;height:20px;flex:none}
 .pin{width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--acc);border:3px solid #fff;box-shadow:0 3px 10px #0004;display:grid;place-items:center}
 .pin b{transform:rotate(45deg);color:#fff;font:800 13px "Plus Jakarta Sans",sans-serif}
 .pin.hot{background:var(--sun)}
+.pin.want{background:#fff;border-color:var(--acc)}
+.pin.want b{color:var(--acc)}
 .pin.hot b{color:#17171a}
 .leaflet-popup-content{font:14px/1.4 "Plus Jakarta Sans",sans-serif;margin:10px 14px}
 </style>
@@ -83,6 +85,11 @@ svg{width:20px;height:20px;flex:none}
 #cats{padding-bottom:8px}
 #cats .chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .cat{display:inline-block;margin-top:2px;font-size:11px;font-weight:700;color:var(--acc)}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:3px;font-size:12px;font-weight:700;color:var(--mut)}
+.meta .cat{margin:0}
+.badge{padding:1px 8px;border-radius:999px;border:1px solid var(--acc);color:var(--acc);font-size:11px}
+.rate{color:#d98e00}
+@media(prefers-color-scheme:dark){.rate{color:var(--sun)}}
 .list{list-style:none;margin:0;padding:0 12px 16px;overflow-y:auto;flex:1;overscroll-behavior:contain}
 .item{display:flex;gap:12px;align-items:center;padding:12px;border-radius:16px;cursor:pointer}
 .item:hover,.item:focus-visible{background:var(--card);outline:none}
@@ -131,6 +138,7 @@ svg{width:20px;height:20px;flex:none}
     </div>
   </div>
   <div class="srch"><input id="q" type="search" placeholder="Cari nama, menu, alamat…" aria-label="Cari tempat tersimpan" autocomplete="off" enterkeyhint="search"></div>
+  <div class="chips" id="stats"></div>
   <div class="chips" id="cats"></div>
   <div class="chips" id="chips"></div>
   <ul class="list" id="list"></ul>
@@ -173,6 +181,15 @@ dialog[open]::backdrop{animation:fadeIn .3s}
 .fcats span{display:inline-flex;align-items:center;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--ink);cursor:pointer}
 .fcats input:checked+span{background:var(--acc);border-color:var(--acc);color:#fff}
 .fcats input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:none;font-size:14px;font-weight:600;color:var(--ink)}
+.opt small{font-size:11px;font-weight:500;color:var(--mut)}
+.opt[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
+.opt[aria-pressed="true"] small{color:#fffc}
+.stars{display:flex;gap:2px}
+.star{width:44px;height:44px;border:0;background:none;padding:0;font-size:30px;line-height:1;color:var(--line);transition:transform .15s var(--ease)}
+.star.on{color:var(--sun)}
+.star:active{transform:scale(1.2)}
 .newcat{min-height:38px;padding:0 14px;border-radius:999px;border:1px dashed var(--acc);background:none;color:var(--acc);font-size:14px;font-weight:700}
 #newCatRow{margin-top:4px}
 [hidden]{display:none!important}
@@ -204,6 +221,22 @@ dialog[open]::backdrop{animation:fadeIn .3s}
       <p id="coord">Cari, ketuk peta, atau geser pin buat titik pas.</p>
       <label class="f">Nama tempat<input id="fName" required placeholder="Bakmi GM"></label>
       <label class="f">Catatan / menu andalan<input id="fNote" placeholder="Bakmi ayam, pangsit goreng"></label>
+      <div class="f">Status
+        <div class="opts" id="fStatus">
+          <button type="button" class="opt" data-v="want" aria-pressed="false">Mau coba</button>
+          <button type="button" class="opt" data-v="been" aria-pressed="false">Udah pernah</button>
+        </div>
+      </div>
+      <div class="f" id="rateRow" hidden>Rating
+        <div class="stars" id="fRating" role="group" aria-label="Rating"></div>
+      </div>
+      <div class="f">Harga per orang
+        <div class="opts" id="fPrice">
+          <button type="button" class="opt" data-v="1" aria-pressed="false">Rp <small>&lt; 25rb</small></button>
+          <button type="button" class="opt" data-v="2" aria-pressed="false">Rp Rp <small>25–75rb</small></button>
+          <button type="button" class="opt" data-v="3" aria-pressed="false">Rp Rp Rp <small>&gt; 75rb</small></button>
+        </div>
+      </div>
       <div class="f">Kategori<div class="fcats" id="fCats"></div>
         <div class="srow" id="newCatRow" hidden>
           <input id="fNewCat" maxlength="24" placeholder="Nama kategori, misal Martabak" autocomplete="off" enterkeyhint="done" aria-label="Nama kategori baru">
@@ -237,13 +270,17 @@ let places = [];
 try { places = JSON.parse(localStorage.getItem(KEY)) || []; } catch { places = []; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(places)); } catch {} };
 
-let radius = 5, catFilter = '', query = '';
-try { radius = +(localStorage.getItem(KEY + ':r') ?? 5); catFilter = localStorage.getItem(KEY + ':c') || ''; } catch {}
+let radius = 5, catFilter = '', statFilter = '', query = '';
+try {
+  radius = +(localStorage.getItem(KEY + ':r') ?? 5);
+  catFilter = localStorage.getItem(KEY + ':c') || '';
+  statFilter = localStorage.getItem(KEY + ':s') || '';
+} catch {}
 let follow = true;
 
 let me = null, acc = 0;
 const tiles = () => L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', keepBuffer: 4, updateWhenZooming: false });
-const pinIcon = (name, hot) => L.divIcon({ className: '', html: `<div class="pin${hot ? ' hot' : ''}"><b>${initial(name)}</b></div>`, iconSize: [34, 34], iconAnchor: [17, 41], popupAnchor: [0, -38] });
+const pinIcon = (name, hot, want) => L.divIcon({ className: '', html: `<div class="pin${hot ? ' hot' : want ? ' want' : ''}"><b>${initial(name)}</b></div>`, iconSize: [34, 34], iconAnchor: [17, 41], popupAnchor: [0, -38] });
 
 // zoomSnap 0 = pinch zoom halus tanpa loncat ke level bulat
 const map = L.map('map', { zoomControl: false, zoomSnap: 0, zoomDelta: .5, wheelPxPerZoomLevel: 90, inertiaDeceleration: 2200, easeLinearity: .15 }).setView(JKT, 12);
@@ -288,6 +325,36 @@ $('cats').addEventListener('click', e => {
   render();
 });
 
+// Filter status: muncul kalau sudah ada tempat yang diberi status/rating
+const STATS = [['', 'Semua'], ['want', 'Mau coba'], ['been', 'Udah pernah'], ['top', '★ 4+']];
+const statOk = p => !statFilter
+  || (statFilter === 'top' ? (p.rating || 0) >= 4 : p.status === statFilter);
+function drawStats() {
+  const any = places.some(p => p.status || p.rating);
+  if (!any) statFilter = '';
+  $('stats').style.display = any ? '' : 'none';
+  $('stats').innerHTML = STATS.map(([v, t]) => `<button class="chip${v === statFilter ? ' on' : ''}" data-s="${v}">${t}</button>`).join('');
+}
+$('stats').addEventListener('click', e => {
+  const b = e.target.closest('[data-s]');
+  if (!b) return;
+  statFilter = b.dataset.s;
+  try { localStorage.setItem(KEY + ':s', statFilter); } catch {}
+  render();
+});
+
+const priceTxt = n => n ? Array(n).fill('Rp').join(' ') : '';
+// Baris kecil di bawah nama: Mau coba / ★4 · Rp Rp · Kategori
+const metaHtml = p => {
+  const bits = [];
+  if (p.status === 'want') bits.push('<span class="badge">Mau coba</span>');
+  else if (p.rating) bits.push(`<span class="rate">★ ${p.rating}</span>`);
+  else if (p.status === 'been') bits.push('<span>Udah pernah</span>');
+  if (p.price) bits.push(`<span>${priceTxt(p.price)}</span>`);
+  if (p.cat) bits.push(`<span class="cat">${esc(p.cat)}</span>`);
+  return bits.length ? `<div class="meta">${bits.join('')}</div>` : '';
+};
+
 $('q').addEventListener('input', e => { query = e.target.value.trim(); render(); });
 $('q').addEventListener('focus', () => setSnap(FULL));
 
@@ -308,9 +375,11 @@ const ICON_SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 const ICON_DEL ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
 
 function render() {
+  drawStats();
   drawCats();
   const qq = query.toLowerCase();
   let rows = places
+    .filter(statOk)
     .filter(p => !catFilter || p.cat === catFilter)
     .filter(p => !qq || [p.name, p.note, p.addr, p.cat].join(' ').toLowerCase().includes(qq))
     .map(p => ({ ...p, d: me ? distKm(me, p) : null }));
@@ -323,8 +392,8 @@ function render() {
   const openId = [...markers].find(([, m]) => m.isPopupOpen())?.[0];
   placeLayer.clearLayers(); markers.clear();
   rows.forEach((p, i) => {
-    const m = L.marker([p.lat, p.lng], { icon: pinIcon(p.name, me && i === 0) })
-      .bindPopup(`<b>${esc(p.name)}</b>${p.note ? '<br>' + esc(p.note) : ''}${p.d != null ? '<br><b style="color:#E4402B">' + fmt(p.d) + '</b>' : ''}`)
+    const m = L.marker([p.lat, p.lng], { icon: pinIcon(p.name, me && i === 0, p.status === 'want') })
+      .bindPopup(`<b>${esc(p.name)}</b>${metaHtml(p)}${p.note ? `<div>${esc(p.note)}</div>` : ''}${p.d != null ? `<div><b style="color:#E4402B">${fmt(p.d)}</b></div>` : ''}`)
       .addTo(placeLayer);
     markers.set(p.id, m);
   });
@@ -340,7 +409,7 @@ function render() {
       <div class="txt">
         <b>${esc(p.name)}</b>
         ${p.note ? `<span>${esc(p.note)}</span>` : ''}
-        ${p.cat ? `<small class="cat">${esc(p.cat)}</small>` : ''}
+        ${metaHtml(p)}
         ${p.addr ? `<small>${esc(p.addr)}</small>` : ''}
       </div>
       <div class="side">
@@ -605,6 +674,31 @@ function setPick(latlng) {
 
 let editingId = null;
 
+// Status / rating / harga di form. Tap pilihan yang sama lagi = batal.
+let fStatus = '', fRating = 0, fPrice = 0;
+function drawFormMeta() {
+  document.querySelectorAll('#fStatus .opt').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === fStatus));
+  document.querySelectorAll('#fPrice .opt').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === fPrice));
+  $('rateRow').hidden = fStatus !== 'been';
+  $('fRating').innerHTML = [1, 2, 3, 4, 5].map(v =>
+    `<button type="button" class="star${v <= fRating ? ' on' : ''}" data-v="${v}" aria-label="${v} bintang" aria-pressed="${v === fRating}">★</button>`).join('');
+}
+$('fStatus').addEventListener('click', e => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  fStatus = fStatus === b.dataset.v ? '' : b.dataset.v;
+  drawFormMeta();
+});
+$('fRating').addEventListener('click', e => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  fRating = fRating === +b.dataset.v ? 0 : +b.dataset.v;
+  drawFormMeta();
+});
+$('fPrice').addEventListener('click', e => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
+  fPrice = fPrice === +b.dataset.v ? 0 : +b.dataset.v;
+  drawFormMeta();
+});
+
 // Kategori di form: bawaan + buatan sendiri + yang baru diketik di form ini
 let formExtra = [];
 function drawFormCats(sel) {
@@ -648,6 +742,8 @@ function openForm(p) {
     $('fAddr').value = p.addr || '';
   }
   loadOvt();
+  fStatus = p?.status || ''; fRating = p?.rating || 0; fPrice = p?.price || 0;
+  drawFormMeta();
   formExtra = [];
   drawFormCats(p ? p.cat : '');
   showNewCat(false);
@@ -1026,6 +1122,9 @@ $('form').addEventListener('submit', e => {
     note: $('fNote').value.trim(),
     addr: $('fAddr').value.trim(),
     cat: formCat(),
+    status: fStatus,
+    rating: fStatus === 'been' ? fRating : 0,
+    price: fPrice,
     ...picked
   };
   let saved;
@@ -1099,12 +1198,32 @@ function newId() {
     : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 }
 const isUuid = id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-const toRow = p => ({ id: p.id, name: p.name, note: p.note || '', addr: p.addr || '', cat: p.cat || '', lat: p.lat, lng: p.lng, updated_at: new Date().toISOString() });
-const fromRow = r => ({ id: r.id, name: r.name, note: r.note, addr: r.addr, cat: r.cat, lat: r.lat, lng: r.lng });
+// Kolom status/rating/price butuh SQL di Supabase (lihat README / chat).
+// Sebelum kolomnya ada: tetap jalan, nilai itu cuma tersimpan di HP.
+let extCols = true;
+const BASE_COLS = 'id,name,note,addr,cat,lat,lng';
+const EXT_COLS = BASE_COLS + ',status,rating,price';
+const isMissingCol = err => err && (err.code === '42703' || err.code === 'PGRST204');
+let warnedCols = false;
+function noExtCols() {
+  extCols = false;
+  if (!warnedCols) { warnedCols = true; console.warn('Kolom status/rating/price belum ada di Supabase. Disimpan di HP dulu.'); }
+}
+
+const toRow = p => {
+  const r = { id: p.id, name: p.name, note: p.note || '', addr: p.addr || '', cat: p.cat || '', lat: p.lat, lng: p.lng, updated_at: new Date().toISOString() };
+  if (extCols) Object.assign(r, { status: p.status || null, rating: p.rating || null, price: p.price || null });
+  return r;
+};
+const fromRow = r => ({ id: r.id, name: r.name, note: r.note, addr: r.addr, cat: r.cat, lat: r.lat, lng: r.lng, status: r.status || '', rating: r.rating || 0, price: r.price || 0 });
 
 async function remoteUpsert(list) {
   if (!sb || !list.length) return;
-  const { error } = await sb.from('places').upsert(list.map(toRow));
+  let { error } = await sb.from('places').upsert(list.map(toRow));
+  if (error && extCols && isMissingCol(error)) {
+    noExtCols();
+    ({ error } = await sb.from('places').upsert(list.map(toRow)));
+  }
   if (error) { console.warn(error); toast('Gagal sinkron. Tersimpan di HP dulu.'); }
 }
 
@@ -1119,9 +1238,37 @@ async function pull() {
   if (!sb || pulling || dlg.open) return;
   pulling = true;
   try {
-    const { data, error } = await sb.from('places').select('id,name,note,addr,cat,lat,lng').order('created_at');
+    let { data, error } = await sb.from('places').select(extCols ? EXT_COLS : BASE_COLS).order('created_at');
+    if (error && extCols && isMissingCol(error)) {
+      noExtCols();
+      ({ data, error } = await sb.from('places').select(BASE_COLS).order('created_at'));
+    }
     if (error) { console.warn(error); toast('Gagal ambil data dari server.'); return; }
-    const remote = data.map(fromRow).filter(p => !pendingDel.has(p.id));
+    let remote = data.map(fromRow).filter(p => !pendingDel.has(p.id));
+    if (!extCols) {
+      // Server belum punya kolomnya: pertahankan status/rating/harga yang ada di HP
+      const mine = new Map(places.map(p => [p.id, p]));
+      remote = remote.map(r => { const l = mine.get(r.id); return l ? { ...r, status: l.status || '', rating: l.rating || 0, price: l.price || 0 } : r; });
+    } else {
+      // Kolom baru saja ada: upload sekali status/rating/harga yang selama ini cuma di HP ini
+      let done = false;
+      try { done = localStorage.getItem(KEY + ':extsync') === '1'; } catch {}
+      if (!done) {
+        const mine = new Map(places.map(p => [p.id, p]));
+        const up = [];
+        remote = remote.map(r => {
+          const l = mine.get(r.id);
+          if (l && !r.status && !r.rating && !r.price && (l.status || l.rating || l.price)) {
+            const m = { ...r, status: l.status || '', rating: l.rating || 0, price: l.price || 0 };
+            up.push(m);
+            return m;
+          }
+          return r;
+        });
+        if (up.length) await remoteUpsert(up);
+        if (extCols) try { localStorage.setItem(KEY + ':extsync', '1'); } catch {}
+      }
+    }
     let migrated = false;
     try { migrated = localStorage.getItem(KEY + ':migrated') === '1'; } catch {}
     if (!migrated) {
