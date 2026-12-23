@@ -1,4 +1,4 @@
-const VERSION = 'makan-dekat-v6';
+const VERSION = 'makan-dekat-v7';
 const TILES = 'makan-dekat-tiles';
 const TILE_LIMIT = 400;
 
