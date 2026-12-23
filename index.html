@@ -173,6 +173,9 @@ dialog[open]::backdrop{animation:fadeIn .3s}
 .fcats span{display:inline-flex;align-items:center;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--ink);cursor:pointer}
 .fcats input:checked+span{background:var(--acc);border-color:var(--acc);color:#fff}
 .fcats input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+.newcat{min-height:38px;padding:0 14px;border-radius:999px;border:1px dashed var(--acc);background:none;color:var(--acc);font-size:14px;font-weight:700}
+#newCatRow{margin-top:4px}
+[hidden]{display:none!important}
 .df{display:flex;gap:8px;padding:12px 18px calc(14px + var(--safeB));border-top:1px solid var(--line)}
 .df .btn{flex:1;justify-content:center}
 </style>
@@ -201,7 +204,12 @@ dialog[open]::backdrop{animation:fadeIn .3s}
       <p id="coord">Cari, ketuk peta, atau geser pin buat titik pas.</p>
       <label class="f">Nama tempat<input id="fName" required placeholder="Bakmi GM"></label>
       <label class="f">Catatan / menu andalan<input id="fNote" placeholder="Bakmi ayam, pangsit goreng"></label>
-      <div class="f">Kategori<div class="fcats" id="fCats"></div></div>
+      <div class="f">Kategori<div class="fcats" id="fCats"></div>
+        <div class="srow" id="newCatRow" hidden>
+          <input id="fNewCat" maxlength="24" placeholder="Nama kategori, misal Martabak" autocomplete="off" enterkeyhint="done" aria-label="Nama kategori baru">
+          <button type="button" class="btn pri" id="btnNewCatOk">Tambah</button>
+        </div>
+      </div>
     </div>
     <div class="df">
       <button type="button" class="btn" id="btnCancel">Batal</button>
@@ -252,8 +260,22 @@ function distKm(a, b) {
 }
 const fmt = km => km < 1 ? Math.round(km * 1000) + ' m' : km.toFixed(1) + ' km';
 
+// Kategori = bawaan + buatan sendiri. Yang buatan diambil dari data tempat,
+// jadi ikut sinkron ke semua HP lewat kolom `cat`, tanpa ubah database.
+const sameCat = (a, b) => a.toLowerCase() === b.toLowerCase();
+function allCats(extra = []) {
+  const custom = [];
+  [...places.map(p => p.cat), ...extra].forEach(c => {
+    c = (c || '').trim();
+    if (c && !CATS.some(x => sameCat(x, c)) && !custom.some(x => sameCat(x, c))) custom.push(c);
+  });
+  custom.sort((a, b) => a.localeCompare(b, 'id'));
+  // "Lainnya" tetap paling belakang
+  return [...CATS.slice(0, -1), ...custom, CATS[CATS.length - 1]];
+}
+
 function drawCats() {
-  const used = CATS.filter(c => places.some(p => p.cat === c));
+  const used = allCats().filter(c => places.some(p => p.cat === c));
   if (catFilter && !used.includes(catFilter)) catFilter = '';
   $('cats').style.display = used.length ? '' : 'none';
   $('cats').innerHTML = ['', ...used].map(c => `<button class="chip${c === catFilter ? ' on' : ''}" data-c="${esc(c)}">${c ? esc(c) : 'Semua kategori'}</button>`).join('');
@@ -576,7 +598,38 @@ function setPick(latlng) {
 }
 
 let editingId = null;
-$('fCats').innerHTML = CATS.map(c => `<label><input type="radio" name="cat" value="${esc(c)}"><span>${esc(c)}</span></label>`).join('');
+
+// Kategori di form: bawaan + buatan sendiri + yang baru diketik di form ini
+let formExtra = [];
+function drawFormCats(sel) {
+  $('fCats').innerHTML = allCats(formExtra).map(c =>
+    `<label><input type="radio" name="cat" value="${esc(c)}"${c === sel ? ' checked' : ''}><span>${esc(c)}</span></label>`
+  ).join('') + '<button type="button" class="newcat" id="btnNewCat">+ Baru</button>';
+}
+const formCat = () => (document.querySelector('#fCats input:checked') || {}).value || '';
+
+function showNewCat(on) {
+  $('newCatRow').hidden = !on;
+  $('fNewCat').value = '';
+  if (on) $('fNewCat').focus();
+}
+
+function addNewCat() {
+  const name = $('fNewCat').value.trim().replace(/\s+/g, ' ');
+  if (!name) { $('fNewCat').focus(); return; }
+  // Kalau sudah ada (beda huruf besar-kecil doang), pakai yang lama
+  const existing = allCats(formExtra).find(c => sameCat(c, name));
+  if (!existing) formExtra.push(name);
+  drawFormCats(existing || name);
+  showNewCat(false);
+}
+
+$('fCats').addEventListener('click', e => { if (e.target.closest('#btnNewCat')) showNewCat(true); });
+$('btnNewCatOk').addEventListener('click', addNewCat);
+$('fNewCat').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); addNewCat(); }
+  else if (e.key === 'Escape') { e.preventDefault(); showNewCat(false); }
+});
 
 function openForm(p) {
   $('form').reset(); picked = null; suggs = []; drawSugg();
@@ -587,9 +640,10 @@ function openForm(p) {
     $('fName').value = p.name;
     $('fNote').value = p.note || '';
     $('fAddr').value = p.addr || '';
-    const r = document.querySelector(`#fCats input[value="${CSS.escape(p.cat || '')}"]`);
-    if (r) r.checked = true;
   }
+  formExtra = [];
+  drawFormCats(p ? p.cat : '');
+  showNewCat(false);
   dlg.showModal();
   const center = p ? [p.lat, p.lng] : (me || JKT), z = p || me ? 17 : 12;
   if (!pickMap) {
@@ -888,11 +942,13 @@ $('form').addEventListener('submit', e => {
   const name = $('fName').value.trim();
   if (!picked) { $('coord').textContent = 'Pilih titik lokasinya dulu.'; return; }
   if (!name) { $('fName').focus(); return; }
+  // Kategori baru sudah diketik tapi lupa tekan Tambah: pakai aja
+  if (!$('newCatRow').hidden && $('fNewCat').value.trim()) addNewCat();
   const data = {
     name,
     note: $('fNote').value.trim(),
     addr: $('fAddr').value.trim(),
-    cat: (document.querySelector('#fCats input:checked') || {}).value || '',
+    cat: formCat(),
     ...picked
   };
   let saved;
