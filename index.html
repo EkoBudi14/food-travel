@@ -153,7 +153,10 @@ dialog[open]::backdrop{animation:fadeIn .3s}
 .f input:focus{outline:2px solid var(--acc);outline-offset:-1px;background:var(--bg)}
 .srow{display:flex;gap:8px}
 .ac{position:relative;flex:1}
-#sugg{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:1000;list-style:none;margin:0;padding:6px;background:var(--sheet);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px #0003;max-height:240px;overflow:auto}
+#sugg{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:1000;list-style:none;margin:0;padding:6px;background:var(--sheet);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px #0003;max-height:min(46dvh,340px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+#sugg li[data-i]{display:grid;grid-template-columns:1fr auto;column-gap:10px}
+#sugg li[data-i] small{grid-column:1}
+#sugg .km{grid-row:1/3;grid-column:2;align-self:center;font-size:13px;font-weight:800;color:var(--acc)}
 #sugg:empty{display:none}
 #sugg li{padding:10px 12px;border-radius:10px;cursor:pointer;font-size:15px;font-weight:600;color:var(--ink)}
 #sugg li:hover,#sugg li.on{background:var(--card)}
@@ -642,7 +645,7 @@ async function googleSuggest(q) {
     sessionToken: gToken,
     includedRegionCodes: ['id'],
     language: 'id',
-    locationBias: { center: biasCenter(), radius: 30000 }
+    locationRestriction: { west: AREA[0], south: AREA[1], east: AREA[2], north: AREA[3] }
   });
   return suggestions.filter(s => s.placePrediction).map(s => {
     const p = s.placePrediction;
@@ -654,7 +657,7 @@ async function googleText(q) {
   const { places } = await gPlaces.Place.searchByText({
     textQuery: q,
     fields: ['displayName', 'formattedAddress', 'location'],
-    locationBias: { center: biasCenter(), radius: 30000 },
+    locationRestriction: { west: AREA[0], south: AREA[1], east: AREA[2], north: AREA[3] },
     region: 'id',
     language: 'id',
     maxResultCount: 6
@@ -662,9 +665,12 @@ async function googleText(q) {
   return places.map(pl => ({ name: pl.displayName, sub: pl.formattedAddress || '', isPoi: true, lat: pl.location.lat(), lng: pl.location.lng() }));
 }
 
-async function geoapify(path, q, signal) {
+// Fokus DKI Jakarta: semua pencarian dibatasi ke kotak ini [minLng, minLat, maxLng, maxLat]
+const AREA = [106.66, -6.38, 107.0, -6.07];
+
+async function geoapify(path, q, signal, limit = 6) {
   const c = biasCenter();
-  const r = await fetch(`https://api.geoapify.com/v1/geocode/${path}?text=${encodeURIComponent(q)}&filter=countrycode:id&bias=proximity:${c.lng},${c.lat}&lang=id&limit=6&format=json&apiKey=${GEOKEY}`, { signal });
+  const r = await fetch(`https://api.geoapify.com/v1/geocode/${path}?text=${encodeURIComponent(q)}&filter=rect:${AREA.join(',')}&bias=proximity:${c.lng},${c.lat}&lang=id&limit=${limit}&format=json&apiKey=${GEOKEY}`, { signal });
   if (!r.ok) throw new Error('Geoapify HTTP ' + r.status);
   const { results = [] } = await r.json();
   return results.map(h => ({
@@ -676,15 +682,43 @@ async function geoapify(path, q, signal) {
   }));
 }
 
+// Nama cabang (misal "cfc metro") sering ngga ada di data peta, cuma "CFC".
+// Kalau kosong, buang kata dari belakang, lalu taruh di atas hasil yang alamatnya cocok sama kata yang dibuang.
+async function geoapifyLoose(path, q, signal) {
+  const words = q.trim().split(/\s+/);
+  for (let n = words.length; n >= 1; n--) {
+    const head = words.slice(0, n).join(' ');
+    const rest = words.slice(n).map(w => w.toLowerCase());
+    const res = await geoapify(path, head, signal, rest.length ? 12 : 6);
+    if (!res.length) continue;
+    if (rest.length) {
+      res.forEach(s => { s.hit = rest.some(w => `${s.name} ${s.sub}`.toLowerCase().includes(w)); });
+      res.loose = head;
+    }
+    return res;
+  }
+  return [];
+}
+const looseMsg = (q, res) => res.loose ? `"${q}" ngga ada persis. Ini hasil "${res.loose}" di Jakarta.` : null;
+
 let suggs = [], active = -1, timer = null, ctrl = null;
 
 const label = p => [p.street && (p.street + (p.housenumber ? ' ' + p.housenumber : '')), p.district || p.locality, p.city || p.county, p.state].filter(Boolean).join(', ');
 
+// Jarak saran dari posisi saya (kalau titiknya sudah ada)
+const suggKm = s => me && s.lat != null ? distKm(me, { lat: +s.lat, lng: +s.lng }) : null;
+
 function drawSugg() {
-  $('sugg').innerHTML = suggs.map((s, i) => `
+  // Urutkan dari yang terdekat; saran tanpa titik taruh di belakang (sort stabil, jadi aman diulang)
+  // Yang cocok kata kuncinya dulu, baru yang terdekat
+  suggs.sort((a, b) => (b.hit ? 1 : 0) - (a.hit ? 1 : 0) || (suggKm(a) ?? Infinity) - (suggKm(b) ?? Infinity));
+  $('sugg').innerHTML = suggs.map((s, i) => {
+    const km = suggKm(s);
+    return `
     <li data-i="${i}" class="${i === active ? 'on' : ''}">
-      ${esc(s.name)}<small>${esc(s.sub)}</small>
-    </li>`).join('') + (suggs.length && gPlaces ? '<li class="by">Hasil dari Google</li>' : suggs.length && GEOKEY ? '<li class="by">Powered by Geoapify</li>' : '');
+      <span>${esc(s.name)}</span>${km != null ? `<span class="km">${fmt(km)}</span>` : ''}<small>${esc(s.sub)}</small>
+    </li>`;
+  }).join('') + (suggs.length && gPlaces ? '<li class="by">Hasil dari Google</li>' : suggs.length && GEOKEY ? '<li class="by">Powered by Geoapify</li>' : '');
 }
 
 async function choose(i) {
@@ -717,10 +751,13 @@ async function search(q, quiet) {
     ctrl?.abort();
     ctrl = new AbortController();
     try {
-      const res = await geoapify('autocomplete', q, ctrl.signal);
+      const res = await geoapifyLoose('autocomplete', q, ctrl.signal);
       if ($('fAddr').value.trim() !== q && !quiet) return 0;
       suggs = res; active = -1; drawSugg();
-      if (!suggs.length && !quiet) $('coord').textContent = 'Ngga ketemu. Tekan tombol Cari.';
+      if (!quiet) {
+        if (!suggs.length) $('coord').textContent = 'Ngga ketemu di Jakarta. Tekan tombol Cari.';
+        else $('coord').textContent = looseMsg(q, res) || (picked ? $('coord').textContent : 'Pilih yang pas, atau ketuk peta.');
+      }
       return suggs.length;
     } catch (err) {
       if (err.name === 'AbortError') return 0;
@@ -747,7 +784,7 @@ async function search(q, quiet) {
   const c = me || (pickMap && pickMap.getCenter());
   const bias = c ? `&lat=${c.lat.toFixed(5)}&lon=${c.lng.toFixed(5)}` : '';
   try {
-    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6${bias}`, { signal: ctrl.signal });
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6${bias}&bbox=${AREA.join(',')}`, { signal: ctrl.signal });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const { features = [] } = await r.json();
     suggs = features.filter(f => !f.properties.countrycode || f.properties.countrycode === 'ID').map(f => {
@@ -771,8 +808,7 @@ async function search(q, quiet) {
 
 // Cadangan: Nominatim (cuma dipakai pas tombol Cari, bukan per ketikan)
 async function searchNominatim(q) {
-  const c = me || (pickMap && pickMap.getCenter());
-  const box = c ? `&viewbox=${c.lng - .5},${c.lat + .5},${c.lng + .5},${c.lat - .5}` : '';
+  const box = `&viewbox=${AREA[0]},${AREA[3]},${AREA[2]},${AREA[1]}&bounded=1`;
   const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=id&accept-language=id&q=${encodeURIComponent(q)}${box}`);
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const data = await r.json();
@@ -793,7 +829,7 @@ async function searchNow() {
   $('fAddr').blur();
   let n = 0;
   if (GEOKEY) {
-    try { suggs = await geoapify('search', q); active = -1; n = suggs.length; }
+    try { suggs = await geoapifyLoose('search', q); active = -1; n = suggs.length; }
     catch (err) { console.warn(err); }
   }
   if (!n && gPlaces) {
@@ -809,7 +845,7 @@ async function searchNow() {
   else if (n) {
     drawSugg();
     $('fAddr').focus();
-    $('coord').textContent = 'Pilih yang pas. Kalau ngga ada, ketuk peta atau geser pin.';
+    $('coord').textContent = looseMsg(q, suggs) || 'Pilih yang pas. Kalau ngga ada, ketuk peta atau geser pin.';
   }
   else $('coord').textContent = navigator.onLine
     ? 'Ngga ketemu. Coba kata lain (misal "GM Cikini Raya") atau ketuk peta.'
@@ -835,12 +871,17 @@ $('fAddr').addEventListener('keydown', e => {
   else if (e.key === 'Escape') { suggs = []; drawSugg(); }
 });
 
-$('sugg').addEventListener('pointerdown', e => {
-  const li = e.target.closest('li');
-  if (li) { e.preventDefault(); choose(+li.dataset.i); }
+// Pilih pakai click (bukan pointerdown), biar daftar bisa di-scroll pakai jari
+$('sugg').addEventListener('mousedown', e => e.preventDefault()); // mouse: jangan blur input
+$('sugg').addEventListener('click', e => {
+  const li = e.target.closest('li[data-i]');
+  if (li) choose(+li.dataset.i);
 });
 
-$('fAddr').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('fAddr')) { suggs = []; drawSugg(); } }, 150));
+// Daftar tetap ada walau keyboard ditutup; hilang kalau ketuk di luar kotak cari
+dlg.addEventListener('pointerdown', e => {
+  if (suggs.length && !e.target.closest('.ac')) { suggs = []; drawSugg(); }
+});
 
 $('form').addEventListener('submit', e => {
   e.preventDefault();
