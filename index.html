@@ -447,13 +447,13 @@ function setSnap(i) {
   snap = i;
   if (!mobile.matches) return;
   placeSheet(yFor(i));
-  list.style.overflowY = i === FULL ? 'auto' : 'hidden';
-  if (i !== FULL) list.scrollTop = 0;
+  // Daftar selalu bisa di-scroll (wheel/trackpad); balik ke atas kalau sheet dikecilkan
+  if (i === PEEK) list.scrollTop = 0;
 }
 
 function dragStart(x, y, target) {
   if (!mobile.matches) return;
-  drag = { x, y, y0: sheetY, mode: null, fromList: !!target.closest('#list'), noDrag: !!target.closest('.chips, input'), hist: [[performance.now(), y]] };
+  drag = { x, y, y0: sheetY, st0: list.scrollTop, mode: null, fromList: !!target.closest('#list'), noDrag: !!target.closest('.chips, input'), hist: [[performance.now(), y]] };
 }
 
 function dragMove(x, y, e) {
@@ -461,15 +461,21 @@ function dragMove(x, y, e) {
   const dx = x - drag.x, dy = y - drag.y;
   if (!drag.mode) {
     if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
-    // Geser horizontal (chips) atau scroll daftar saat penuh: biarkan browser
+    // Geser horizontal (chips): biarkan browser
     if (drag.noDrag && Math.abs(dx) > Math.abs(dy)) { drag = null; return; }
-    if (drag.fromList && snap === FULL && !(list.scrollTop <= 0 && dy > 0)) { drag = null; return; }
+    // Dari daftar: tarik turun saat daftar belum di atas, atau tarik naik saat sheet sudah penuh = scroll biasa
+    if (drag.fromList && (dy > 0 ? list.scrollTop > 0 : snap === FULL)) { drag = null; return; }
     drag.mode = 'sheet';
     document.body.classList.add('dragging');
   }
   if (e.cancelable) e.preventDefault();
   const top = yFor(FULL), bot = yFor(PEEK);
   let ny = drag.y0 + dy;
+  if (ny < top && drag.fromList) {
+    // Sheet sudah penuh tapi jari masih naik: lanjut scroll daftar, satu gerakan
+    list.scrollTop = drag.st0 + (top - ny);
+    ny = top;
+  }
   // Efek karet kalau lewat batas
   if (ny < top) ny = top - (top - ny) * .25;
   if (ny > bot) ny = bot + (ny - bot) * .25;
