@@ -85,8 +85,11 @@ svg{width:20px;height:20px;flex:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:none;font-size:14px;font-weight:600}
 .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-#cats{padding-bottom:8px}
-#cats .chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.chip{display:inline-flex;align-items:center;gap:6px}
+.fbtn svg{width:16px;height:16px}
+.fbtn i{font-style:normal;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--acc);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center}
+.chip .x{font-size:17px;line-height:1;opacity:.7}
+.fnote{margin:0;font-size:13px;color:var(--mut)}
 .cat{display:inline-block;margin-top:2px;font-size:11px;font-weight:700;color:var(--acc)}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:3px;font-size:12px;font-weight:700;color:var(--mut)}
 .meta .cat{margin:0}
@@ -141,9 +144,7 @@ svg{width:20px;height:20px;flex:none}
     </div>
   </div>
   <div class="srch"><input id="q" type="search" placeholder="Cari nama, menu, alamat…" aria-label="Cari tempat tersimpan" autocomplete="off" enterkeyhint="search"></div>
-  <div class="chips" id="stats"></div>
-  <div class="chips" id="cats"></div>
-  <div class="chips" id="chips"></div>
+  <div class="chips" id="fbar"></div>
   <ul class="list" id="list"></ul>
 </section>
 
@@ -199,6 +200,20 @@ dialog[open]::backdrop{animation:fadeIn .3s}
 .df{display:flex;gap:8px;padding:12px 18px calc(14px + var(--safeB));border-top:1px solid var(--line)}
 .df .btn{flex:1;justify-content:center}
 </style>
+<dialog id="fdlg" aria-labelledby="fdlgTitle">
+  <div class="dlg">
+    <div class="dh">
+      <h3 id="fdlgTitle">Filter</h3>
+      <button type="button" class="ib" id="fX" aria-label="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="db" id="fBody"></div>
+    <div class="df">
+      <button type="button" class="btn" id="fReset">Reset</button>
+      <button type="button" class="btn pri" id="fDone">Lihat</button>
+    </div>
+  </div>
+</dialog>
+
 <dialog id="dlg">
   <form class="dlg" id="form" novalidate>
     <div class="dh">
@@ -273,11 +288,12 @@ let places = [];
 try { places = JSON.parse(localStorage.getItem(KEY)) || []; } catch { places = []; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(places)); } catch {} };
 
-let radius = 5, catFilter = '', statFilter = '', query = '';
+let radius = 5, catFilter = '', statFilter = '', sortBy = 'dist', query = '';
 try {
   radius = +(localStorage.getItem(KEY + ':r') ?? 5);
   catFilter = localStorage.getItem(KEY + ':c') || '';
   statFilter = localStorage.getItem(KEY + ':s') || '';
+  sortBy = localStorage.getItem(KEY + ':o') || 'dist';
 } catch {}
 let follow = true;
 
@@ -314,37 +330,95 @@ function allCats(extra = []) {
   return [...CATS.slice(0, -1), ...custom, CATS[CATS.length - 1]];
 }
 
-function drawCats() {
-  const used = allCats().filter(c => places.some(p => p.cat === c));
-  if (catFilter && !used.includes(catFilter)) catFilter = '';
-  $('cats').style.display = used.length ? '' : 'none';
-  $('cats').innerHTML = ['', ...used].map(c => `<button class="chip${c === catFilter ? ' on' : ''}" data-c="${esc(c)}">${c ? esc(c) : 'Semua kategori'}</button>`).join('');
-}
-$('cats').addEventListener('click', e => {
-  const b = e.target.closest('[data-c]');
-  if (!b) return;
-  catFilter = b.dataset.c;
-  try { localStorage.setItem(KEY + ':c', catFilter); } catch {}
-  render();
-});
-
-// Filter status: muncul kalau sudah ada tempat yang diberi status/rating
+// ===== Filter: satu baris di sheet + panel Filter =====
 const STATS = [['', 'Semua'], ['want', 'Mau coba'], ['been', 'Udah pernah'], ['top', '★ 4+']];
+const SORTS = [['dist', 'Terdekat'], ['rating', 'Rating tertinggi'], ['price', 'Termurah']];
 const statOk = p => !statFilter
   || (statFilter === 'top' ? (p.rating || 0) >= 4 : p.status === statFilter);
-function drawStats() {
-  const any = places.some(p => p.status || p.rating);
-  if (!any) statFilter = '';
-  $('stats').style.display = any ? '' : 'none';
-  $('stats').innerHTML = STATS.map(([v, t]) => `<button class="chip${v === statFilter ? ' on' : ''}" data-s="${v}">${t}</button>`).join('');
+const usedCats = () => allCats().filter(c => places.some(p => p.cat === c));
+const radiusTxt = r => r ? `≤ ${r} km` : 'Semua jarak';
+
+function saveFilters() {
+  try {
+    localStorage.setItem(KEY + ':r', radius);
+    localStorage.setItem(KEY + ':c', catFilter);
+    localStorage.setItem(KEY + ':s', statFilter);
+    localStorage.setItem(KEY + ':o', sortBy);
+  } catch {}
 }
-$('stats').addEventListener('click', e => {
-  const b = e.target.closest('[data-s]');
+
+// Tempat yang lolos filter, sudah diurutkan
+function filteredRows() {
+  if (catFilter && !usedCats().includes(catFilter)) catFilter = '';
+  const qq = query.toLowerCase();
+  let rows = places
+    .filter(statOk)
+    .filter(p => !catFilter || p.cat === catFilter)
+    .filter(p => !qq || [p.name, p.note, p.addr, p.cat].join(' ').toLowerCase().includes(qq))
+    .map(p => ({ ...p, d: me ? distKm(me, p) : null }));
+  if (me && radius) rows = rows.filter(p => p.d <= radius);
+  const byDist = (a, b) => (a.d ?? 0) - (b.d ?? 0);
+  if (sortBy === 'rating') rows.sort((a, b) => (b.rating || 0) - (a.rating || 0) || byDist(a, b));
+  else if (sortBy === 'price') rows.sort((a, b) => (a.price || 9) - (b.price || 9) || byDist(a, b));
+  else if (me) rows.sort(byDist);
+  return rows;
+}
+
+// Baris filter: [Filter n] [≤ 5 km] lalu filter aktif yang bisa dihapus (×)
+function drawFbar() {
+  const active = [];
+  if (statFilter) active.push(['s', STATS.find(x => x[0] === statFilter)[1]]);
+  if (catFilter) active.push(['c', catFilter]);
+  if (sortBy !== 'dist') active.push(['o', SORTS.find(x => x[0] === sortBy)[1]]);
+  $('fbar').innerHTML =
+    `<button class="chip fbtn${active.length ? ' on' : ''}" data-open aria-label="Buka filter">${ICON_FILTER}Filter${active.length ? `<i>${active.length}</i>` : ''}</button>`
+    + `<button class="chip" data-open>${radiusTxt(radius)} <span aria-hidden="true">▾</span></button>`
+    + active.map(([k, t]) => `<button class="chip on" data-clear="${k}" aria-label="Hapus filter ${esc(t)}">${esc(t)}<span class="x" aria-hidden="true">×</span></button>`).join('');
+}
+$('fbar').addEventListener('click', e => {
+  if (e.target.closest('[data-open]')) { openFilters(); return; }
+  const b = e.target.closest('[data-clear]');
   if (!b) return;
-  statFilter = b.dataset.s;
-  try { localStorage.setItem(KEY + ':s', statFilter); } catch {}
-  render();
+  if (b.dataset.clear === 's') statFilter = '';
+  if (b.dataset.clear === 'c') catFilter = '';
+  if (b.dataset.clear === 'o') sortBy = 'dist';
+  saveFilters(); render();
 });
+
+// Panel Filter: pilihan langsung berlaku, tombol bawah kasih tahu jumlah hasil
+const fdlg = $('fdlg');
+function drawFilterPanel() {
+  const sec = (title, k, opts, cur) => `<div class="f">${title}<div class="opts">${
+    opts.map(([v, t]) => `<button type="button" class="opt" data-k="${k}" data-v="${esc(v)}" aria-pressed="${String(v) === String(cur)}">${esc(t)}</button>`).join('')
+  }</div></div>`;
+  const cats = usedCats();
+  $('fBody').innerHTML =
+    sec('Urutkan', 'o', SORTS, sortBy)
+    + sec('Status', 's', STATS, statFilter)
+    + sec('Jarak', 'r', RADII.map(([v, t]) => [v, v ? '≤ ' + t : 'Semua jarak']), radius)
+    + (cats.length ? sec('Kategori', 'c', [['', 'Semua'], ...cats.map(c => [c, c])], catFilter) : '')
+    + (!me ? '<p class="fnote">Nyalakan lokasi biar bisa urut & saring berdasarkan jarak.</p>' : '');
+  const n = filteredRows().length;
+  $('fDone').textContent = n ? `Lihat ${n} tempat` : 'Ngga ada yang cocok';
+}
+function openFilters() { drawFilterPanel(); fdlg.showModal(); }
+$('fBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-k]');
+  if (!b) return;
+  const v = b.dataset.v;
+  if (b.dataset.k === 'o') sortBy = v;
+  if (b.dataset.k === 's') statFilter = v;
+  if (b.dataset.k === 'r') radius = +v;
+  if (b.dataset.k === 'c') catFilter = v;
+  saveFilters(); drawFilterPanel(); render();
+});
+$('fReset').addEventListener('click', () => {
+  statFilter = ''; catFilter = ''; radius = 5; sortBy = 'dist';
+  saveFilters(); drawFilterPanel(); render();
+});
+$('fDone').addEventListener('click', () => fdlg.close());
+$('fX').addEventListener('click', () => fdlg.close());
+fdlg.addEventListener('click', e => { if (e.target === fdlg) fdlg.close(); }); // ketuk di luar panel
 
 const priceTxt = n => n ? Array(n).fill('Rp').join(' ') : '';
 // Baris kecil di bawah nama: Mau coba / ★4 · Rp Rp · Kategori
@@ -361,35 +435,15 @@ const metaHtml = p => {
 $('q').addEventListener('input', e => { query = e.target.value.trim(); render(); });
 $('q').addEventListener('focus', () => setSnap(FULL));
 
-function drawChips() {
-  $('chips').innerHTML = RADII.map(([v, t]) => `<button class="chip${v === radius ? ' on' : ''}" data-r="${v}">${v ? '≤ ' + t : t}</button>`).join('');
-}
-$('chips').addEventListener('click', e => {
-  const b = e.target.closest('[data-r]');
-  if (!b) return;
-  radius = +b.dataset.r;
-  try { localStorage.setItem(KEY + ':r', radius); } catch {}
-  drawChips(); render();
-});
-
-const ICON_ROUTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 11l18-8-8 18-2-8z"/></svg>';
+const ICON_FILTER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
+const ICON_ROUTE ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 11l18-8-8 18-2-8z"/></svg>';
 const ICON_EDIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 const ICON_SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/></svg>';
 const ICON_DEL ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
 
 function render() {
-  drawStats();
-  drawCats();
-  const qq = query.toLowerCase();
-  let rows = places
-    .filter(statOk)
-    .filter(p => !catFilter || p.cat === catFilter)
-    .filter(p => !qq || [p.name, p.note, p.addr, p.cat].join(' ').toLowerCase().includes(qq))
-    .map(p => ({ ...p, d: me ? distKm(me, p) : null }));
-  if (me) {
-    if (radius) rows = rows.filter(p => p.d <= radius);
-    rows.sort((a, b) => a.d - b.d);
-  }
+  const rows = filteredRows();
+  drawFbar();
 
   // Ingat popup yang lagi kebuka, biar ngga ketutup tiap render (GPS update dll)
   const openId = [...markers].find(([, m]) => m.isPopupOpen())?.[0];
@@ -426,7 +480,7 @@ function render() {
       </div>
     </li>`).join('')
     : `<li class="empty">${places.length
-        ? `<b>Ngga ada yang cocok</b>${query ? 'Coba kata lain, perbesar radius, atau ganti kategori.' : 'Coba perbesar radius atau ganti kategori.'}`
+        ? `<b>Ngga ada yang cocok</b>${query ? 'Coba kata lain, atau ubah filter.' : 'Coba perbesar jarak atau ubah filter.'}`
         : `<b>Belum ada tempat</b>Tekan Tambah buat simpan rekomendasi pertama.`}</li>`;
   if (focusId) tryFocus();
 }
@@ -472,8 +526,8 @@ function tryFocus() {
   focusId = null;
   history.replaceState(null, '', location.pathname);
   // Buka semua filter biar tempatnya kelihatan
-  query = ''; $('q').value = ''; catFilter = '';
-  if (me && radius && distKm(me, p) > radius) { radius = 0; drawChips(); }
+  query = ''; $('q').value = ''; catFilter = ''; statFilter = '';
+  if (me && radius && distKm(me, p) > radius) radius = 0;
   render();
   const m = markers.get(p.id);
   if (!m) return;
@@ -1317,7 +1371,6 @@ if ('serviceWorker' in navigator) {
 }
 
 addEventListener('resize', () => map.invalidateSize());
-drawChips();
 document.body.classList.add('dragging'); // posisi awal tanpa animasi
 layoutSheet();
 requestAnimationFrame(() => document.body.classList.remove('dragging'));
