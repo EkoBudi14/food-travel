@@ -277,7 +277,7 @@ function nearHtml(rows) {
       <span class="dist">${fmt(o.d)}</span>
       <span class="nadd" aria-hidden="true">+</span>
     </li>`).join('')
-    + '<li class="by">Data © Overture Maps</li>';
+    + '<li class="by">Data © Overture Maps, Foursquare</li>';
 }
 
 // ===== Halaman detail tempat (di dalam sheet) =====
@@ -1082,7 +1082,7 @@ async function geoapifyLoose(path, q, signal) {
 }
 const looseMsg = (q, res) => res.loose ? `"${q}" ngga ada persis. Ini hasil "${res.loose}" di sekitar sini.` : null;
 
-// Data tempat makan Jabodetabek dari Overture Maps: file statis, dicari langsung di HP.
+// Data tempat makan Jabodetabek dari Overture Maps + Foursquare: file statis, dicari langsung di HP.
 // Dipecah per wilayah (kotak-kotak, lihat data/jkt/index.json). Yang diunduh cuma wilayah sekitar;
 // semua wilayah baru diunduh kalau tekan tombol Cari. Bikin ulang pakai scripts/build_places.py.
 const ovt = [];               // tempat dari wilayah yang sudah diunduh
@@ -1180,7 +1180,7 @@ function drawSugg() {
       <span>${esc(s.name)}</span>${km != null ? `<span class="km">${fmt(km)}</span>` : ''}<small>${esc(s.sub)}</small>
     </li>`;
   }).join('') + (!suggs.length ? ''
-    : suggs[0].src === 'ovt' ? '<li class="by">Data © Overture Maps</li>'
+    : suggs[0].src === 'ovt' ? '<li class="by">Data © Overture Maps, Foursquare</li>'
     : gPlaces ? '<li class="by">Hasil dari Google</li>'
     : GEOKEY ? '<li class="by">Powered by Geoapify</li>' : '');
 }

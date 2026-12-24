@@ -1,4 +1,4 @@
-const VERSION = 'makan-dekat-v17';
+const VERSION = 'makan-dekat-v18';
 const TILES = 'makan-dekat-tiles';
 const TILE_LIMIT = 800; // aturan OSM: tile harus di-cache, jangan diunduh ulang terus
 

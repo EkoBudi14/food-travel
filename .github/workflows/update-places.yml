@@ -1,7 +1,12 @@
-# Update data tempat makan Jabodetabek dari Overture Maps.
-# Overture rilis tiap bulan (tanggalnya ngga tetap), jadi dicek tiap minggu biar langsung kepakai.
+# Update data tempat makan Jabodetabek dari Overture Maps + Foursquare OS Places.
+# Dua-duanya rilis tiap bulan (tanggalnya ngga tetap), jadi dicek tiap minggu biar langsung kepakai.
 # Kalau rilisnya masih sama, ngga ada commit. Bisa juga dijalankan manual
 # dari tab Actions -> "Update data tempat" -> Run workflow.
+#
+# Foursquare butuh secret FSQ_TOKEN (Settings -> Secrets and variables -> Actions).
+# Tokennya cuma hidup 1 bulan: bikin baru di places.foursquare.com (OS Places -> Access Data),
+# lalu Update secret-nya. Kalau lupa, update tetap jalan pakai salinan Foursquare terakhir,
+# dan muncul peringatan kuning di halaman Actions.
 name: Update data tempat
 
 on:
@@ -30,18 +35,20 @@ jobs:
       - name: Pasang DuckDB
         run: pip install 'duckdb==2.0.*'
 
-      - name: Ambil data Overture terbaru
+      - name: Ambil data Overture + Foursquare terbaru
+        env:
+          FSQ_TOKEN: ${{ secrets.FSQ_TOKEN }}
         run: python scripts/build_places.py
 
       - name: Commit kalau ada data baru
         run: |
-          if git diff --quiet && [ -z "$(git status --porcelain data)" ]; then
+          if git diff --quiet && [ -z "$(git status --porcelain data scripts)" ]; then
             echo "Ngga ada data baru."
             exit 0
           fi
           REL=$(python -c "import json;print(json.load(open('data/jkt/index.json',encoding='utf-8'))['v'])")
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A data sw.js
-          git commit -m "update data tempat Overture $REL"
+          git add -A data sw.js scripts/fsq-jabo.json.gz
+          git commit -m "update data tempat $REL"
           git push
