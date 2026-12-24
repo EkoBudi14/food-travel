@@ -1,5 +1,5 @@
 {
-const { esc, normText, sameAsCat, distKm, fmt, fmtT, openState, GMAPS_RE, parseGmaps, shareName, changedKeys,
+const { esc, normText, sameAsCat, distKm, fmt, fmtT, openState, GMAPS_RE, parseGmaps, shareName, tidyAddr, sameName, changedKeys,
   TAGS, tagLabel, localDate, fmtDate, daysAgo, agoText, toggleVisit } = MDLib;
 const KEY = 'makan-dekat-v1';
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1091,6 +1091,41 @@ async function geoapifyLoose(path, q, signal) {
 }
 const looseMsg = (q, res) => res.loose ? `"${q}" ngga ada persis. Ini hasil "${res.loose}" di sekitar sini.` : null;
 
+// Alamat (dari link Google Maps yang ngga bawa titik) -> titik kira-kira. Geoapify dulu, cadangan Photon.
+// Hasil { lat, lng, exact } atau null. exact = ketemu gedung/jalannya; kalau ngga, cuma kelurahan/kode pos.
+const AT_EXACT = new Set(['building', 'amenity', 'street', 'house']);
+const AT_AREA = new Set(['suburb', 'postcode', 'district', 'locality']);
+async function geocodeAddr(addr) {
+  // "Jl." ditulis "Jalan" (Geoapify/Photon jauh lebih kenal). Coba alamat lengkap, lalu "Jalan X, Kota".
+  const jalan = t => t.replace(/\bJln?\.?(?=\s|[A-Z])\s*/g, 'Jalan ');
+  const full = jalan(tidyAddr(addr)), pc = (addr.match(/\b\d{5}\b/) || [])[0];
+  const street = full.split(',')[0].replace(/\s+No\.?\s*\d.*$/i, '').trim();
+  const city = (addr.match(/\b(Jakarta (?:Selatan|Utara|Barat|Timur|Pusat)|Tangerang Selatan|Tangerang|Bogor|Depok|Bekasi)\b/i) || [])[0];
+  const qs = [full, ...(city && /^Jalan /.test(street) ? [`${street}, ${city}`] : [])];
+  const signal = AbortSignal.timeout?.(10000);
+  const pick = hits => {
+    const one = set => hits.find(h => set.has(h.type) && pc && h.pc === pc) || hits.find(h => set.has(h.type));
+    const h = one(AT_EXACT) || one(AT_AREA);
+    return h ? { lat: h.lat, lng: h.lng, exact: AT_EXACT.has(h.type) } : null;
+  };
+  let area = null;
+  for (const q of qs) {
+    let hits = [];
+    if (GEOKEY) try {
+      const r = await fetch(`https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(q)}&filter=countrycode:id&lang=id&limit=5&format=json&apiKey=${GEOKEY}`, { signal });
+      if (r.ok) hits = ((await r.json()).results || []).map(h => ({ lat: h.lat, lng: h.lon, type: h.result_type, pc: h.postcode }));
+    } catch {}
+    let got = pick(hits);
+    if (!got?.exact) try {
+      const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&bbox=94,-11.5,142,6.5`, { signal });
+      if (r.ok) got = pick(((await r.json()).features || []).map(f => ({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], type: f.properties.type, pc: f.properties.postcode }))) || got;
+    } catch {}
+    if (got?.exact) return got;
+    area = area || got;
+  }
+  return area;
+}
+
 // Data tempat makan Jabodetabek dari Overture Maps + Foursquare: file statis, dicari langsung di HP.
 // Dipecah per wilayah (kotak-kotak, lihat data/jkt/index.json). Yang diunduh cuma wilayah sekitar;
 // semua wilayah baru diunduh kalau tekan tombol Cari. Bikin ulang pakai scripts/build_places.py.
@@ -1330,36 +1365,57 @@ async function importLink(text) {
   // Teks bagikan dari app Google Maps biasanya: "Nama tempat\nhttps://maps.app.goo.gl/…"
   const textName = shareName(text, link);
   $('coord').textContent = 'Buka link Google Maps…';
-  let info = parseGmaps(link);
+  let info = parseGmaps(link), failed = false;
   if (info.lat == null) {
     try {
-      const r = await fetch('api/resolve?u=' + encodeURIComponent(link));
+      const r = await fetch('api/resolve?u=' + encodeURIComponent(link), { signal: AbortSignal.timeout?.(12000) });
       const d = r.ok ? await r.json() : {};
-      info = { ...info, ...parseGmaps(d.url || ''), ...(d.lat != null ? { lat: d.lat, lng: d.lng } : {}) };
-    } catch {}
+      failed = !r.ok;
+      info = { ...info, ...parseGmaps(d.url || '') };
+      if (!info.name && d.name) { info.name = d.name; info.addr = d.addr; } // link ?cid= dll: dari pratinjau link
+      if (d.lat != null) { info.lat = d.lat; info.lng = d.lng; }
+    } catch { failed = true; }
     if (tag !== importTag) return true;
   }
   const name = info.name || textName;
-  if (info.lat == null) {
+  // Link dari app Google Maps di HP sering ngga bawa titik, cuma nama + alamat: titiknya dicari dari alamat
+  let at = info.lat != null ? { lat: info.lat, lng: info.lng } : null, how = 'link';
+  if (!at && info.addr) {
+    $('coord').textContent = 'Link ini ngga bawa titik. Nyari dari alamatnya…';
+    const g = await geocodeAddr(info.addr);
+    if (tag !== importTag) return true;
+    if (g) { at = { lat: g.lat, lng: g.lng }; how = g.exact ? 'addr' : 'area'; }
+  }
+  if (!at) {
     if (name) { $('fAddr').value = name; searchNow(); }
-    else $('coord').textContent = 'Link-nya ngga kebaca. Ketik nama tempatnya aja.';
+    else $('coord').textContent = failed
+      ? 'Gagal buka link (sinyal atau Google lagi lambat). Tekan cari lagi, atau ketik nama tempatnya.'
+      : 'Link-nya ngga kebaca. Ketik nama tempatnya aja.';
     return true;
   }
   if (!$('fName').value.trim() && name) $('fName').value = name;
-  const at = { lat: info.lat, lng: info.lng };
-  // Lengkapi alamat & kategori dari data Overture kalau ada tempat yang cocok di situ
-  await loadNear(at, .5);
+  // Cocokkan sama data tempat (Overture + Foursquare) di sekitar titik: titik, alamat & kategorinya lebih pas.
+  // Dari alamat: cari sampai 2 km, utamakan yang jalannya sama (biar ngga ketuker cabang lain).
+  const R = how === 'link' ? .2 : 2;
+  await loadNear(at, R);
   if (tag !== importTag) return true;
-  const n = normText(name);
-  const o = n ? ovt
-    .filter(o => Math.abs(o.lat - at.lat) < .003 && Math.abs(o.lng - at.lng) < .003)
-    .map(o => [distKm(o, at), o])
-    .filter(([d, o]) => d < .2 && (o.n.includes(n) || n.includes(o.n.trim())))
-    .sort((a, b) => a[0] - b[0])[0]?.[1] : null;
-  $('fAddr').value = o?.addr || info.addr || '';
+  const street = normText((tidyAddr(info.addr).split(',')[0] || '').replace(/\b(jl|jln|jalan|no|gg|gang)\b\.?/gi, ' ').replace(/\d+\w*/g, ' '));
+  const dLat = R / 111, dLng = R / 111 / Math.cos(at.lat * Math.PI / 180);
+  const o = name ? ovt
+    .filter(o => Math.abs(o.lat - at.lat) < dLat && Math.abs(o.lng - at.lng) < dLng && sameName(o.name, name))
+    .map(o => ({ o, d: distKm(o, at), st: street.length > 3 && o.a.includes(street) }))
+    .filter(c => c.d < R && (how === 'link' || c.st || c.d < 1))
+    .sort((a, b) => (b.st - a.st) || (a.d - b.d))[0]?.o : null;
+  if (o && how !== 'link') { at = { lat: o.lat, lng: o.lng }; how = 'data'; }
+  $('fAddr').value = tidyAddr(info.addr) || o?.addr || '';
   if (o?.cat && !formCat()) drawFormCats(o.cat);
   setPick(at);
-  $('coord').textContent = 'Titik diambil dari link Google Maps. Geser pin kalau kurang pas.';
+  $('coord').textContent = {
+    link: 'Titik diambil dari link Google Maps. Geser pin kalau kurang pas.',
+    data: 'Titik dari data tempat yang nama & alamatnya cocok. Cek lagi, geser pin kalau kurang pas.',
+    addr: 'Link ini ngga bawa titik, jadi pin ditaruh di jalannya (dari alamat). Geser pin ke tempat persisnya ya.',
+    area: 'Link ini ngga bawa titik, pin cuma di sekitar daerahnya. Geser pin ke tempat persisnya ya.'
+  }[how];
   return true;
 }
 

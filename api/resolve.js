@@ -1,11 +1,20 @@
 // Vercel Function: buka link pendek Google Maps (maps.app.goo.gl) jadi link panjang + titik koordinat.
 // Browser ngga bisa ikutin redirect link pendek sendiri (diblokir CORS), jadi lewat sini.
-// Pakai: GET /api/resolve?u=https://maps.app.goo.gl/xxxx  ->  { url, lat?, lng? }
+// Pakai: GET /api/resolve?u=https://maps.app.goo.gl/xxxx  ->  { url, name?, addr? }
 // Cuma mau buka domain Google, biar ngga bisa dipakai buat buka situs lain.
+//
+// Catatan: link yang dibagikan dari app Google Maps di HP sekarang sering ngga bawa titik sama sekali,
+// cuma nama + alamat (/maps/place/Nama,+Alamat/data=...) atau ?cid=. Titiknya juga ngga ada di halaman
+// Google (dimuat lewat JavaScript). Angka koordinat yang ada di halaman itu tengah peta bawaan
+// (misal Monas), BUKAN tempatnya, jadi jangan diambil. Titik dicari app dari alamatnya.
 
 const OK_HOST = h => h === 'maps.app.goo.gl' || h === 'goo.gl' || h === 'g.co' || /(^|\.)google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(h);
 const UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+// UA pembuat pratinjau link: Google ngasih og:title "Nama · Alamat" (dipakai buat link ?cid= dll)
+const PREVIEW_UA = 'WhatsApp/2.24.1 A';
 const HAS_POINT = /!3d-?\d|@-?\d+\.\d+,-?\d+\.\d+|[?&](q|ll|query)=-?\d+\.\d+,/;
+const HAS_NAME = /\/maps\/(place|search)\/[^/]/;
+const BUDGET = 8000; // ms total, biar HP ngga nunggu kelamaan
 
 function send(res, code, body) {
   res.statusCode = code;
@@ -14,34 +23,64 @@ function send(res, code, body) {
   res.end(JSON.stringify(body));
 }
 
+const unent = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+// Ikutin redirect satu-satu (cuma ke domain Google). Hasil: { url, res } halaman terakhir.
+async function follow(start, ua, deadline, stopAtPoint) {
+  let url = start;
+  for (let hop = 0; hop < 6; hop++) {
+    const r = await fetch(url, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(Math.max(500, deadline - Date.now())),
+      headers: { 'user-agent': ua, 'accept-language': 'id,en;q=0.8' }
+    });
+    const loc = r.headers.get('location');
+    if (r.status >= 300 && r.status < 400 && loc) {
+      r.body?.cancel().catch(() => {});
+      let next = new URL(loc, url);
+      // Halaman persetujuan cookie: link tujuannya ada di ?continue=
+      if (next.hostname === 'consent.google.com' && next.searchParams.get('continue')) next = new URL(next.searchParams.get('continue'));
+      if (next.protocol !== 'https:' || !OK_HOST(next.hostname)) return { url, res: null };
+      url = next;
+      if (stopAtPoint && HAS_POINT.test(url.href)) return { url, res: null };
+      continue;
+    }
+    return { url, res: r };
+  }
+  return { url, res: null };
+}
+
 module.exports = async (req, res) => {
   let url;
   try { url = new URL(new URL(req.url, 'http://x').searchParams.get('u') || ''); } catch { return send(res, 400, { error: 'link ngga valid' }); }
   if (url.protocol !== 'https:' || !OK_HOST(url.hostname)) return send(res, 400, { error: 'bukan link Google Maps' });
   if (HAS_POINT.test(url.href)) return send(res, 200, { url: url.href });
 
+  const deadline = Date.now() + BUDGET;
+  let out;
   try {
-    for (let hop = 0; hop < 6; hop++) {
-      const r = await fetch(url, { redirect: 'manual', headers: { 'user-agent': UA, 'accept-language': 'id,en;q=0.8' } });
-      const loc = r.headers.get('location');
-      if (r.status >= 300 && r.status < 400 && loc) {
-        let next = new URL(loc, url);
-        // Halaman persetujuan cookie: link tujuannya ada di ?continue=
-        if (next.hostname === 'consent.google.com' && next.searchParams.get('continue')) next = new URL(next.searchParams.get('continue'));
-        url = next;
-        if (url.protocol !== 'https:' || !OK_HOST(url.hostname) || HAS_POINT.test(url.href)) break;
-        continue;
-      }
-      // Halaman akhir tanpa titik di link-nya (misal ?cid=…): cari di isi halaman
-      if (r.ok && !HAS_POINT.test(url.href)) {
-        const html = (await r.text()).slice(0, 3e6);
-        const m = html.match(/center=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)/) || html.match(/@(-?\d+\.\d{4,}),(-?\d+\.\d{4,})/);
-        if (m) return send(res, 200, { url: url.href, lat: +m[1], lng: +m[2] });
-      }
-      break;
-    }
-    return send(res, 200, { url: url.href });
-  } catch (err) {
+    const hit = await follow(url, UA, deadline, true);
+    hit.res?.body?.cancel().catch(() => {});
+    url = hit.url;
+    out = { url: url.href };
+  } catch {
     return send(res, 502, { error: 'gagal buka link' });
   }
+
+  // Ngga ada titik & ngga ada nama di link (misal ?cid=): ambil "Nama · Alamat" dari pratinjau link
+  if (!HAS_POINT.test(url.href) && !HAS_NAME.test(url.pathname)) {
+    try {
+      const { res: r } = await follow(url, PREVIEW_UA, deadline, false);
+      if (r?.ok) {
+        const html = (await r.text()).slice(0, 1e6);
+        const m = html.match(/<meta content="([^"]{1,400})" property="og:title"/) || html.match(/property="og:title" content="([^"]{1,400})"/);
+        const [name, ...addr] = m ? unent(m[1]).split(' · ') : [];
+        if (name && name.trim() !== 'Google Maps') {
+          out.name = name.trim();
+          if (addr.length) out.addr = addr.join(', ').trim();
+        }
+      }
+    } catch {} // nama cuma bonus; link-nya tetap dikirim
+  }
+  return send(res, 200, out);
 };

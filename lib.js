@@ -50,6 +50,34 @@ function findDup(places, name, at, exceptId) {
 }
 
 // ===== Link Google Maps =====
+// Alamat dari Google Maps dirapiin: buang RT/RW, "Kec.", "Kota", nama provinsi panjang.
+// "Jl. A No.2, RT.3/RW.3, Pd. Labu, Kec. Cilandak, Kota Jakarta Selatan, Daerah Khusus Ibukota Jakarta 12450"
+//  -> "Jl. A No.2, Pd. Labu, Cilandak, Jakarta Selatan, DKI Jakarta 12450"
+const tidyAddr = a => (a || '').split(',').map(s => s.trim())
+  .filter(s => s && !/^RT\.?\s*\d+\s*\/\s*RW\.?\s*\d+$/i.test(s))
+  .map(s => s.replace(/^Kec(amatan|\.)\s*/i, '').replace(/^Kota\s+(?=(Jakarta|Bogor|Depok|Tangerang|Bekasi)\b)/i, '')
+    .replace(/^Daerah Khusus Ibukota Jakarta\b/i, 'DKI Jakarta').replace(/^Kabupaten\s+/i, 'Kab. '))
+  .join(', ');
+
+// Nama tempat sama? Satu nama awalan nama lain ("KFC" = "KFC Fatmawati"), atau merek (kata penting
+// pertama) sama dan kata pentingnya mirip >= 50%. Kata umum (warung, kopi, cafe, ...) ngga dihitung.
+// "Foresthree Coffee & Kitchen Cilandak" = "Foresthree Cilandak", tapi != "Foresthree Kemang Pratama"
+// dan != "Kemang Pratama" (nama daerah doang bukan merek).
+const GENERIC = new Set('warung rumah makan rm resto restoran restaurant cafe kafe coffee kopi kedai depot the dan and jl jalan cabang branch'.split(' '));
+function sameName(a, b) {
+  const x = normText(a), y = normText(b);
+  if (x.length < 3 || y.length < 3) return false;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  if (` ${long} `.startsWith(` ${short} `)) return true;
+  const words = t => t.split(' ').filter(w => !GENERIC.has(w));
+  const wa = words(x), wb = words(y);
+  if (!wa.length || !wb.length || wa[0] !== wb[0]) return false;
+  const ta = new Set(wa), tb = new Set(wb);
+  let both = 0;
+  for (const w of ta) if (tb.has(w)) both++;
+  return both / (ta.size + tb.size - both) >= .5;
+}
+
 const GMAPS_RE = /https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs|(?:www\.|maps\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\S*/i;
 
 function parseGmaps(u) {
@@ -123,7 +151,7 @@ function toggleVisit(visits, day) {
   return [...set].sort().slice(-400);
 }
 
-const lib = { esc, normText, sameAsCat, distKm, fmt, fmtT, openState, findDup, GMAPS_RE, parseGmaps, shareName, changedKeys,
+const lib = { esc, normText, sameAsCat, distKm, fmt, fmtT, openState, findDup, GMAPS_RE, parseGmaps, shareName, tidyAddr, sameName, changedKeys,
   TAGS, tagLabel, localDate, fmtDate, daysAgo, agoText, toggleVisit };
 if (typeof module === 'object' && module.exports) module.exports = lib;
 else root.MDLib = lib;

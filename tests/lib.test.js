@@ -103,3 +103,29 @@ test('tanggal & kunjungan', () => {
   assert.deepEqual(L.toggleVisit(null, '2026-12-24'), ['2026-12-24']);
   assert.equal(L.tagLabel('halal'), 'Halal');
 });
+
+test('parseGmaps: link baru dari app HP (ngga ada titik, cuma nama + alamat)', () => {
+  const u = 'https://www.google.com/maps/place/Foresthree+Coffee+%26+Kitchen+Cilandak,+Jl.+Damai+Musyawarah+No.2,+RT.3%2FRW.3,+Pd.+Labu,+Kec.+Cilandak,+Kota+Jakarta+Selatan,+Daerah+Khusus+Ibukota+Jakarta+12450/data=!4m2!3m1!1s0x2e69efa807b2e753:0x3d4756667ae806a1!18m1!1e1?entry=gps&g_st=ac';
+  const r = L.parseGmaps(u);
+  assert.equal(r.name, 'Foresthree Coffee & Kitchen Cilandak');
+  assert.equal(r.lat, undefined);
+  assert.equal(L.tidyAddr(r.addr), 'Jl. Damai Musyawarah No.2, Pd. Labu, Cilandak, Jakarta Selatan, DKI Jakarta 12450');
+});
+
+test('tidyAddr: alamat biasa ngga diubah', () => {
+  assert.equal(L.tidyAddr('Jl. Gajah Mada 92, Jakarta Pusat'), 'Jl. Gajah Mada 92, Jakarta Pusat');
+  assert.equal(L.tidyAddr(''), '');
+  assert.equal(L.tidyAddr(undefined), '');
+});
+
+test('sameName: cabang sama vs cabang lain', () => {
+  assert.equal(L.sameName('Foresthree Coffee & Kitchen Cilandak', 'Foresthree Cilandak'), true);
+  assert.equal(L.sameName('Foresthree Coffee & Kitchen Cilandak', 'Foresthree Coffee Kemang Pratama'), false);
+  assert.equal(L.sameName('KFC', 'KFC Fatmawati'), true);
+  assert.equal(L.sameName('Bakmi GM', 'Bakmi Naga'), false);
+  assert.equal(L.sameName('Kopi', 'Kopi Kenangan'), true);
+  assert.equal(L.sameName('ab', 'ab'), false);
+  assert.equal(L.sameName('Kemang Pratama', 'Foresthree Coffee Kemang Pratama'), false);
+  assert.equal(L.sameName('Sate Khas Senayan', 'Sate Khas Senayan Kebon Sirih'), true);
+  assert.equal(L.sameName('Bakmi GM Pasar Baru', 'Bakmi GM'), true);
+});
