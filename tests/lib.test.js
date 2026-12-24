@@ -118,6 +118,24 @@ test('tidyAddr: alamat biasa ngga diubah', () => {
   assert.equal(L.tidyAddr(undefined), '');
 });
 
+test('addrFromGeo: hasil Geoapify jadi alamat pendek', () => {
+  assert.equal(L.addrFromGeo({ name: 'Monumen Nasional', street: 'Jalan Denpasar II', housenumber: '46', suburb: 'Setiabudi',
+    city: 'Jakarta Selatan', county: 'Jakarta Selatan', postcode: '12950', distance: 13 }), 'Jl. Denpasar II No.46, Setiabudi, Jakarta Selatan 12950');
+  // POI terdekat 72 m: nomornya punya gedung lain, nama POI ngga dipakai
+  assert.equal(L.addrFromGeo({ name: 'Hotel Indonesia Kempinski', street: 'Jalan Mohammad Husni Thamrin', housenumber: '1',
+    suburb: 'Menteng', city: 'Jakarta Pusat', postcode: '10310', distance: 72 }), 'Jl. Mohammad Husni Thamrin, Menteng, Jakarta Pusat 10310');
+  assert.equal(L.addrFromGeo({ street: 'Jalan Citra Niaga Raya', suburb: 'Kemang Pratama', city: 'Bekasi', county: 'Kota Bekasi' }),
+    'Jl. Citra Niaga Raya, Kemang Pratama, Bekasi');
+});
+
+test('addrFromGeo: hasil Photon (RW dibuang), kosong = string kosong', () => {
+  assert.equal(L.addrFromGeo({ street: 'Jalan Damai Musyawarah', locality: 'RW 03', district: 'Cilandak', city: 'Jakarta', postcode: '12450' }),
+    'Jl. Damai Musyawarah, Cilandak, Jakarta 12450');
+  assert.equal(L.addrFromGeo({ suburb: 'RW 05', city: 'Jakarta' }), 'Jakarta');
+  assert.equal(L.addrFromGeo({}), '');
+  assert.equal(L.addrFromGeo(null), '');
+});
+
 test('sameName: cabang sama vs cabang lain', () => {
   assert.equal(L.sameName('Foresthree Coffee & Kitchen Cilandak', 'Foresthree Cilandak'), true);
   assert.equal(L.sameName('Foresthree Coffee & Kitchen Cilandak', 'Foresthree Coffee Kemang Pratama'), false);

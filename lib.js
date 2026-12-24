@@ -79,6 +79,23 @@ const tidyAddr = a => (a || '').split(',').map(s => s.trim())
     .replace(/^Daerah Khusus Ibukota Jakarta\b/i, 'DKI Jakarta').replace(/^Kabupaten\s+/i, 'Kab. '))
   .join(', ');
 
+// Hasil reverse geocode (Geoapify / Photon) -> alamat pendek gaya Google: "Jl. X No.1, Menteng, Jakarta Pusat 10310".
+// Nomor rumah cuma dipakai kalau titiknya dekat (<= 40 m): lebih jauh = nomor itu punya gedung lain.
+// Nama POI ngga dipakai: itu tempat terdekat, belum tentu tempat yang dipin.
+function addrFromGeo(g) {
+  if (!g) return '';
+  const clean = s => (s || '').trim();
+  let street = clean(g.street).replace(/^Jalan\s+/i, 'Jl. ');
+  if (street && clean(g.housenumber) && !(g.distance > 40)) street += ` No.${clean(g.housenumber)}`;
+  const city = clean(g.city) || clean(g.county);
+  const area = [g.suburb, g.district].map(clean).find(s => s && !/^R[TW]\b/i.test(s) && s !== city) || '';
+  const out = [];
+  for (const s of [street, area, city]) if (s && !out.some(o => o.toLowerCase() === s.toLowerCase())) out.push(s);
+  if (!out.length) return '';
+  if (/^\d{5}$/.test(clean(g.postcode))) out[out.length - 1] += ` ${clean(g.postcode)}`;
+  return tidyAddr(out.join(', '));
+}
+
 // Nama tempat sama? Satu nama awalan nama lain ("KFC" = "KFC Fatmawati"), atau merek (kata penting
 // pertama) sama dan kata pentingnya mirip >= 50%. Kata umum (warung, kopi, cafe, ...) ngga dihitung.
 // "Foresthree Coffee & Kitchen Cilandak" = "Foresthree Cilandak", tapi != "Foresthree Kemang Pratama"
@@ -171,7 +188,7 @@ function toggleVisit(visits, day) {
   return [...set].sort().slice(-400);
 }
 
-const lib = { esc, normText, sameAsCat, distKm, fmt, fmtT, openState, findDup, GMAPS_RE, parseGmaps, shareName, tidyAddr, sameName, catFromType, changedKeys,
+const lib = { esc, normText, sameAsCat, distKm, fmt, fmtT, openState, findDup, GMAPS_RE, parseGmaps, shareName, tidyAddr, addrFromGeo, sameName, catFromType, changedKeys,
   TAGS, tagLabel, localDate, fmtDate, daysAgo, agoText, toggleVisit };
 if (typeof module === 'object' && module.exports) module.exports = lib;
 else root.MDLib = lib;

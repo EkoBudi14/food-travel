@@ -198,6 +198,9 @@ dialog[open]::backdrop{animation:fadeIn .3s}
 .mapload[hidden]{display:none}
 .mapload .spin{width:30px;height:30px;color:var(--acc-tx)}
 @media(prefers-color-scheme:dark){.mapload{background:#151518d9}}
+/* Alamat ikut pin yang digeser: kotak cari berkedip sebentar biar kelihatan berubah */
+#fAddr.flash{animation:flash 1.2s ease-out}
+@keyframes flash{from{background:#D2361F26;border-color:var(--acc)}}
 .fcats{display:flex;flex-wrap:wrap;gap:8px}
 .fcats label{position:relative}
 .fcats input{position:absolute;opacity:0;pointer-events:none}

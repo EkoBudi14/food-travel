@@ -1,5 +1,5 @@
 {
-const { esc, normText, sameAsCat, distKm, fmt, fmtT, openState, GMAPS_RE, parseGmaps, shareName, tidyAddr, sameName, catFromType, changedKeys,
+const { esc, normText, sameAsCat, distKm, fmt, fmtT, openState, GMAPS_RE, parseGmaps, shareName, tidyAddr, addrFromGeo, sameName, catFromType, changedKeys,
   TAGS, tagLabel, localDate, fmtDate, daysAgo, agoText, toggleVisit } = MDLib;
 const KEY = 'makan-dekat-v1';
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -818,16 +818,19 @@ initLocation();
 // Form tambah
 const dlg = $('dlg');
 let pickMap = null, pickMarker = null, picked = null;
+let revTag = 0, revCtrl = null, revTimer = null; // cari alamat titik pin (lihat movePick)
+const stopRev = () => { ++revTag; clearTimeout(revTimer); revCtrl?.abort(); };
 
 // Isi pin di peta form: ikon kategori yang dipilih, atau huruf depan nama
 const formMark = () => mark({ name: $('fName').value || '+', cat: formCat() });
 const refreshPin = () => { if (pickMarker) pickMarker.setIcon(pinIcon(formMark())); };
 
 function setPick(latlng) {
+  stopRev(); // titik baru: alamat titik lama jangan nimpa
   picked = { lat: +(+latlng.lat).toFixed(6), lng: +(+latlng.lng).toFixed(6) };
   if (!pickMarker) {
     pickMarker = L.marker(picked, { draggable: true, icon: pinIcon(formMark()) }).addTo(pickMap);
-    pickMarker.on('dragend', () => setPick(pickMarker.getLatLng()));
+    pickMarker.on('dragend', () => movePick(pickMarker.getLatLng()));
   } else pickMarker.setLatLng(picked);
   pickMap.flyTo(picked, Math.max(pickMap.getZoom(), 17), { duration: .4 });
   $('coord').textContent = `Titik: ${picked.lat}, ${picked.lng} · geser pin kalau kurang pas`;
@@ -945,7 +948,7 @@ const myName = () => { try { return localStorage.getItem(BY_KEY) || ''; } catch 
 
 // p = tempat yang diedit. pre = isian awal tempat baru (dari "Sekitar kamu").
 function openForm(p, pre) {
-  ++importTag; setBusy(''); // link yang masih dibaca dari form sebelumnya ngga boleh ngisi form ini
+  ++importTag; setBusy(''); stopRev(); // link / alamat yang masih dicari dari form sebelumnya ngga boleh ngisi form ini
   $('form').reset(); picked = null; suggs = []; drawSugg();
   editingId = p ? p.id : null;
   dupAck = null; $('dup').hidden = true; $('btnSave').textContent = 'Simpan';
@@ -977,7 +980,7 @@ function openForm(p, pre) {
   if (!pickMap) {
     pickMap = L.map('pickMap', { zoomControl: false }).setView(center, z);
     tileLayers.push(tiles().addTo(pickMap));
-    pickMap.on('click', e => setPick(e.latlng));
+    pickMap.on('click', e => movePick(e.latlng));
     // Peta digeser ke daerah lain: siapkan data tempat di sana buat saran
     pickMap.on('moveend', () => loadNear(pickMap.getCenter(), 2));
   } else {
@@ -1005,9 +1008,9 @@ $('btnDel').addEventListener('click', () => {
 });
 
 $('btnHere').addEventListener('click', async () => {
-  if (me) { setPick(me); return; }
+  if (me) { movePick(me); return; }
   $('coord').textContent = 'Ambil lokasi…';
-  try { setPick(await locateOnce()); startWatch(); }
+  try { movePick(await locateOnce()); startWatch(); }
   catch (err) { $('coord').textContent = locMsg(err); }
 });
 
@@ -1125,6 +1128,46 @@ async function geocodeAddr(addr) {
     area = area || got;
   }
   return area;
+}
+
+// Kebalikannya: titik -> alamat pendek ("Jl. X No.1, Menteng, Jakarta Pusat 10310"). Geoapify dulu, cadangan Photon.
+async function reverseAddr(at, signal) {
+  if (GEOKEY) try {
+    const r = await fetch(`https://api.geoapify.com/v1/geocode/reverse?lat=${at.lat}&lon=${at.lng}&lang=id&limit=1&format=json&apiKey=${GEOKEY}`, { signal });
+    const a = r.ok ? addrFromGeo((await r.json()).results?.[0]) : '';
+    if (a) return a;
+  } catch (err) { if (err.name === 'AbortError') throw err; }
+  const r = await fetch(`https://photon.komoot.io/reverse?lat=${at.lat}&lon=${at.lng}&limit=1`, { signal });
+  if (!r.ok) return '';
+  const f = ((await r.json()).features || [])[0];
+  if (!f) return '';
+  const p = f.properties, [lng, lat] = f.geometry.coordinates;
+  return addrFromGeo({ ...p, street: p.street || (p.type === 'street' ? p.name : ''), distance: distKm(at, { lat, lng }) * 1000 });
+}
+
+// Pin digeser / peta diketuk / "Pakai lokasi saya": titik pindah, alamat di kotak cari ikut titik baru.
+// (Titik dari hasil cari atau link Google Maps lewat setPick langsung: alamatnya udah dari sana.)
+function movePick(latlng) {
+  setPick(latlng);
+  const tag = revTag, at = picked, base = `Titik: ${at.lat}, ${at.lng}`, box = $('fAddr'), was = box.value;
+  if (!navigator.onLine) return;
+  $('coord').textContent = `${base} · nyari alamatnya…`;
+  revTimer = setTimeout(async () => {
+    const c = revCtrl = new AbortController();
+    const stop = setTimeout(() => c.abort(), 8000);
+    let addr = '';
+    try { addr = await reverseAddr(at, c.signal); } catch {}
+    clearTimeout(stop);
+    if (tag !== revTag) return;            // pin udah pindah lagi
+    if (box.value !== was || !addr) {      // lagi diketik ulang / ngga ketemu: kotak cari dibiarin
+      $('coord').textContent = `${base} · geser pin kalau kurang pas`;
+      return;
+    }
+    clearTimeout(timer); ctrl?.abort(); suggs = []; drawSugg(); // saran dari ketikan lama ditutup
+    box.value = addr;
+    box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash');
+    $('coord').textContent = `${base} · alamat ikut titik pin`;
+  }, 300);
 }
 
 // Data tempat makan Jabodetabek dari Overture Maps + Foursquare: file statis, dicari langsung di HP.
