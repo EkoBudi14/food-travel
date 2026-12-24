@@ -975,6 +975,7 @@ function openForm(p, pre) {
   drawFormCats(src ? src.cat : '');
   showNewCat(false);
   dlg.showModal();
+  checkUpdate(); // tab lama? kasih tau sebelum mulai ngisi
   const center = src ? [src.lat, src.lng] : (me || JKT), z = src || me ? 17 : 12;
   loadNear(Array.isArray(center) ? { lat: center[0], lng: center[1] } : center, 3);
   if (!pickMap) {
@@ -1648,8 +1649,26 @@ if (!LOCAL) {
 }
 let toastT = null;
 
+// Dialog modal (form tambah dll.) ada di "top layer": toast di body ketutup & ngga bisa diklik.
+// Jadi toast ikut pindah ke dialog yang terakhir dibuka, balik ke body kalau semua dialog ditutup.
+const openDlgs = [];
+function placeToast() {
+  const t = $('toast'), host = openDlgs[openDlgs.length - 1] || document.body;
+  if (t.parentNode !== host) host.append(t);
+}
+new MutationObserver(recs => {
+  for (const { target: d } of recs) {
+    if (d.tagName !== 'DIALOG') continue; // <details open> juga lewat sini
+    const i = openDlgs.indexOf(d);
+    if (i >= 0) openDlgs.splice(i, 1);
+    if (d.open) openDlgs.push(d);
+  }
+  placeToast();
+}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+
 function toast(msg, action) {
   const t = $('toast');
+  placeToast();
   t.textContent = msg;
   t.classList.toggle('act', !!action);
   if (action) {
