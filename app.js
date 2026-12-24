@@ -37,18 +37,23 @@ let lastRenderPos = null, lastRenderT = 0;
 // Aturan pakai OSM buat app kecil: wajib atribusi + tile di-cache (sw.js nyimpen 800 tile terakhir).
 // Kalau penggunanya sudah ribuan, pindah ke penyedia tile berbayar/akun (Stadia, MapTiler).
 // Mode gelap: tile yang sama dibalik warnanya pakai CSS.
-// crossOrigin: tile diminta pakai CORS (OSM izinkan), biar service worker bisa nyimpen buat offline.
-// Tanpa ini responsnya "opaque" dan ngga pernah masuk cache.
+// Tile yang gagal (sinyal putus, server sibuk) dicoba lagi sekali, biar ngga ada kotak abu-abu yang nyangkut.
 const tiles = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19, keepBuffer: 4, updateWhenZooming: false, crossOrigin: true,
+  maxZoom: 19, keepBuffer: 4, updateWhenZooming: false,
   attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+}).on('tileerror', e => {
+  const img = e.tile;
+  if (img.dataset.retry) return;
+  img.dataset.retry = '1';
+  setTimeout(() => { img.src = img.src.split('#')[0] + '#r'; }, 1500);
 });
+const tileLayers = [];
 // m = isi pin (ikon kategori atau huruf, sudah aman dari HTML)
 const pinIcon = (m, hot, want, sel) => L.divIcon({ className: '', html: `<div class="pin${hot ? ' hot' : want ? ' want' : ''}${sel ? ' sel' : ''}"><b>${m}</b></div>`, iconSize: [34, 34], iconAnchor: [17, 41], popupAnchor: [0, -38] });
 
 // zoomSnap 0 = pinch zoom halus tanpa loncat ke level bulat
 const map = L.map('map', { zoomControl: false, zoomSnap: 0, zoomDelta: .5, wheelPxPerZoomLevel: 90, inertiaDeceleration: 2200, easeLinearity: .15 }).setView(JKT, 12);
-tiles().addTo(map);
+tileLayers.push(tiles().addTo(map));
 const placeLayer = L.layerGroup().addTo(map);
 const markers = new Map();
 let meMarker = null, meCircle = null, centered = false;
@@ -970,7 +975,7 @@ function openForm(p, pre) {
   loadNear(Array.isArray(center) ? { lat: center[0], lng: center[1] } : center, 3);
   if (!pickMap) {
     pickMap = L.map('pickMap', { zoomControl: false }).setView(center, z);
-    tiles().addTo(pickMap);
+    tileLayers.push(tiles().addTo(pickMap));
     pickMap.on('click', e => setPick(e.latlng));
     // Peta digeser ke daerah lain: siapkan data tempat di sana buat saran
     pickMap.on('moveend', () => loadNear(pickMap.getCenter(), 2));
@@ -1805,7 +1810,11 @@ $('idlg').addEventListener('click', e => {
   if (e.target === $('idlg') || e.target.closest('[data-close]')) $('idlg').close();
 });
 if ('serviceWorker' in navigator) {
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  // update(): cek versi service worker baru tiap buka (Safari iPhone kadang telat ngecek sendiri)
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {}));
+  // Service worker baru ambil alih (habis update): muat ulang tile peta yang tadi gagal,
+  // biar ngga perlu tutup-buka app dulu
+  navigator.serviceWorker.addEventListener('controllerchange', () => tileLayers.forEach(l => l.redraw()));
 }
 
 addEventListener('resize', () => map.invalidateSize());

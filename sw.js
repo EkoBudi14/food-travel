@@ -1,8 +1,7 @@
 const VERSION = 'makan-dekat-v18';
-const TILES = 'makan-dekat-tiles';
-const TILE_LIMIT = 800; // aturan OSM: tile harus di-cache, jangan diunduh ulang terus
-// Penting: fetch() di sini kena aturan connect-src di CSP (vercel.json), bukan img-src.
-// Host tile peta wajib ada di connect-src, kalau ngga peta jadi kosong begitu service worker aktif.
+// Tile peta OSM SENGAJA ngga lewat service worker: diunduh langsung sama browser (di-cache browser sendiri).
+// Dulu lewat sini, dan fetch() di service worker kena aturan CSP yang beda dari halaman
+// (connect-src, bukan img-src) -> di HP peta jadi abu-abu kosong. Jangan dibalikin.
 
 const SHELL = [
   './',
@@ -27,15 +26,10 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== TILES).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))) // termasuk cache tile lama
       .then(() => self.clients.claim())
   );
 });
-
-async function trim(cache) {
-  const keys = await cache.keys();
-  if (keys.length > TILE_LIMIT) await Promise.all(keys.slice(0, keys.length - TILE_LIMIT).map(k => cache.delete(k)));
-}
 
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -43,6 +37,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
 
   if (/(^|\.)(googleapis|gstatic)\.com$/.test(url.hostname) && !url.hostname.startsWith('fonts.')) return;
+  if (url.hostname.endsWith('tile.openstreetmap.org')) return; // peta: langsung dari browser, lihat atas
   if (url.hostname.endsWith('.supabase.co') || url.hostname === 'api.geoapify.com' || url.hostname === 'photon.komoot.io' || url.hostname === 'nominatim.openstreetmap.org') return;
 
   // API (buka link Google Maps): selalu langsung ke server
@@ -74,21 +69,6 @@ self.addEventListener('fetch', e => {
         const res = await fetch(req);
         if (res.ok) cache.put(req, res.clone());
         return res;
-      })
-    );
-    return;
-  }
-
-  if (url.hostname.endsWith('tile.openstreetmap.org')) {
-    e.respondWith(
-      caches.open(TILES).then(async cache => {
-        try {
-          const res = await fetch(req);
-          if (res.ok) { cache.put(req, res.clone()); trim(cache); }
-          return res;
-        } catch {
-          return (await cache.match(req)) || Response.error();
-        }
       })
     );
     return;
