@@ -1,12 +1,12 @@
-# Update data tempat makan Jakarta dari Overture Maps tiap bulan.
-# Overture rilis sekitar pertengahan bulan; dicek tanggal 22 dan 28.
+# Update data tempat makan Jabodetabek dari Overture Maps.
+# Overture rilis tiap bulan (tanggalnya ngga tetap), jadi dicek tiap minggu biar langsung kepakai.
 # Kalau rilisnya masih sama, ngga ada commit. Bisa juga dijalankan manual
 # dari tab Actions -> "Update data tempat" -> Run workflow.
 name: Update data tempat
 
 on:
   schedule:
-    - cron: '0 1 22,28 * *'   # 08:00 WIB
+    - cron: '0 1 * * 4'   # tiap Kamis 08:00 WIB
   workflow_dispatch:
 
 permissions:

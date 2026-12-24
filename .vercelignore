@@ -2,3 +2,6 @@ scripts/
 .claude/
 .github/
 supabase/
+backup/
+tests/
+package.json

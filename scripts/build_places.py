@@ -1,5 +1,5 @@
 """
-Bikin data/jkt/ dari Overture Maps (gratis, update tiap bulan).
+Bikin data/jkt/ dari Overture Maps (gratis, rilis baru tiap bulan).
 
 Pakai:
     pip install duckdb
@@ -8,9 +8,9 @@ Pakai:
     python scripts/build_places.py --force      # bikin ulang walau rilisnya sama
     python scripts/build_places.py --from-json data/places-jkt.json   # pecah file lama (tanpa DuckDB)
 
-Otomatis tiap bulan lewat .github/workflows/update-places.yml.
+Otomatis: dicek tiap minggu lewat .github/workflows/update-places.yml, dipakai begitu ada rilis baru.
 
-Isi: tempat makan & minum di kotak DKI Jakarta (sama dengan AREA di index.html),
+Isi: tempat makan & minum di kotak Jabodetabek (sama dengan AREA di app.js),
 dipecah jadi GRID kotak biar HP cuma unduh wilayah sekitarnya:
     data/jkt/index.json   {v, area, grid, cats, tiles: {"i-j": jumlah}}
     data/jkt/i-j.json     {p: [[nama, lat, lng, alamat, kategori], ...]}
@@ -22,16 +22,16 @@ import json
 import re
 from pathlib import Path
 
-# [minLng, minLat, maxLng, maxLat]: samakan dengan AREA di index.html
-AREA = [106.66, -6.38, 107.0, -6.07]
-GRID = [6, 6]  # kolom x baris; satu kotak kira-kira 6 x 6 km
+# [minLng, minLat, maxLng, maxLat]: Jabodetabek. Samakan dengan AREA di app.js
+AREA = [106.35, -6.80, 107.30, -5.90]
+GRID = [16, 15]  # kolom x baris; satu kotak kira-kira 6.6 x 6.7 km
 MIN_CONFIDENCE = 0.4
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / 'data' / 'jkt'
 INDEX = OUT_DIR / 'index.json'
 LEGACY = ROOT / 'data' / 'places-jkt.json'  # format lama (satu file 5 MB), dihapus
 
-# Kategori app (urutannya harus sama dengan CATS di index.html)
+# Kategori app (urutannya harus sama dengan CATS di app.js)
 CATS = ['Bakmi/Mie', 'Nasi', 'Sate', 'Bakso', 'Ayam', 'Seafood', 'Kopi', 'Dessert', 'Lainnya']
 
 # Tebak kategori app: dari nama dulu, lalu dari kategori Overture
@@ -69,7 +69,8 @@ def guess_cat(name, tax):
 def clean_addr(addr, loc):
     a = addr or ''
     a = re.sub(r'\bRT\.?\s*\d+\s*/\s*RW\.?\s*\d+,?\s*', '', a, flags=re.I)
-    a = re.sub(r',?\s*Daerah Khusus Ibukota( Jakarta)?\b', '', a)
+    a = re.sub(r',?\s*Daerah Khusus (Ibukota|Jakarta)( Jakarta)?\b', '', a)
+    a = re.sub(r',?\s*\b(Jawa Barat|West Java|Banten|DKI Jakarta)\b', '', a)
     a = re.sub(r',?\s*Indonesia\b', '', a)
     a = re.sub(r'\s*\b\d{5}\b', '', a)
     a = re.sub(r'\s*,\s*', ', ', a).strip(' ,')
@@ -166,6 +167,7 @@ def main():
         WHERE bbox.xmin BETWEEN {x0} AND {x1} AND bbox.ymin BETWEEN {y0} AND {y1}
           AND taxonomy.hierarchy[1] = 'food_and_drink'
           AND confidence >= {MIN_CONFIDENCE}
+          -- Yang ditandai tutup (sementara/permanen) dibuang. Kosong = belum ada info, tetap dipakai.
           AND coalesce(operating_status, 'open') = 'open'
           AND names.primary IS NOT NULL
         ORDER BY confidence DESC

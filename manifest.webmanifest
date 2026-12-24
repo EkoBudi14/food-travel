@@ -1,7 +1,8 @@
 {
+  "id": "/",
   "name": "Makan Dekat",
   "short_name": "Makan Dekat",
-  "description": "Rekomendasi tempat makan terdekat dari posisimu.",
+  "description": "Simpan rekomendasi tempat makan dan lihat yang paling dekat dari posisimu sekarang.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -9,9 +10,79 @@
   "background_color": "#E4402B",
   "theme_color": "#E4402B",
   "lang": "id",
+  "dir": "ltr",
+  "categories": [
+    "food",
+    "lifestyle",
+    "navigation"
+  ],
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Tambah tempat",
+      "short_name": "Tambah",
+      "url": "./?add=1",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Bingung makan apa?",
+      "short_name": "Acak",
+      "url": "./?acak=1",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
+  "screenshots": [
+    {
+      "src": "screenshots/hp-daftar.jpg",
+      "sizes": "375x812",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Tempat makan terdekat dari posisimu"
+    },
+    {
+      "src": "screenshots/hp-detail.jpg",
+      "sizes": "375x812",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Detail tempat: rute, jam buka, rating"
+    }
   ]
 }

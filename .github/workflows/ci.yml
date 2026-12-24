@@ -1,0 +1,42 @@
+# Cek kode tiap push / pull request: sintaks JS, tes, file JSON & Python.
+name: Cek kode
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Sintaks JS
+        run: npm run check
+
+      - name: Tes
+        run: npm test
+
+      - name: JSON valid
+        run: |
+          for f in manifest.webmanifest vercel.json data/jkt/index.json; do
+            node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || { echo "Rusak: $f"; exit 1; }
+          done
+
+      - name: Python valid
+        run: python3 -m py_compile scripts/*.py
+
+      - name: File di cache PWA ada semua
+        run: |
+          node -e "
+            const src = require('fs').readFileSync('sw.js', 'utf8');
+            const list = src.match(/const SHELL = \[([\s\S]*?)\];/)[1].match(/'([^']+)'/g).map(s => s.slice(1, -1));
+            const miss = list.filter(p => p !== './' && !require('fs').existsSync(p));
+            if (miss.length) { console.error('Ngga ada:', miss); process.exit(1); }
+            console.log('OK', list.length, 'file');
+          "

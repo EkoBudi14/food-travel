@@ -1,16 +1,21 @@
-const VERSION = 'makan-dekat-v15';
+const VERSION = 'makan-dekat-v17';
 const TILES = 'makan-dekat-tiles';
 const TILE_LIMIT = 800; // aturan OSM: tile harus di-cache, jangan diunduh ulang terus
 
 const SHELL = [
   './',
   './index.html',
+  './app.css',
+  './lib.js',
+  './app.js',
   './manifest.webmanifest',
   './config.js',
   './icon-192.png',
   './icon-512.png',
-  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
-  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'
+  './vendor/leaflet/leaflet.css',
+  './vendor/leaflet/leaflet.js',
+  './vendor/supabase.js',
+  './vendor/fonts/plus-jakarta-sans-latin.woff2'
 ];
 
 self.addEventListener('install', e => {
@@ -41,14 +46,16 @@ self.addEventListener('fetch', e => {
   // API (buka link Google Maps): selalu langsung ke server
   if (url.origin === self.location.origin && url.pathname.includes('/api/')) return;
 
-  const isConfig = url.origin === self.location.origin && url.pathname.endsWith('/config.js');
-  if (req.mode === 'navigate' || isConfig) {
-    const key = isConfig ? './config.js' : './index.html';
+  // Halaman & kode app sendiri: selalu ambil yang terbaru kalau online, cache cuma cadangan offline.
+  // (vendor/ & data/ jarang berubah, jadi diambil dari cache dulu, lihat bawah)
+  const own = url.origin === self.location.origin;
+  if (req.mode === 'navigate' || (own && /\/(config|lib|app)\.js$|\/app\.css$|\.webmanifest$/.test(url.pathname))) {
+    const key = req.mode === 'navigate' ? './index.html' : '.' + url.pathname.slice(url.pathname.lastIndexOf('/'));
     e.respondWith(
       fetch(req).then(res => {
         if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(key, copy)); }
         return res;
-      }).catch(() => caches.match(key))
+      }).catch(async () => (await caches.match(key)) || Response.error())
     );
     return;
   }

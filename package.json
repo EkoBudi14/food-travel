@@ -1,0 +1,9 @@
+{
+  "name": "makan-dekat",
+  "private": true,
+  "description": "Tes & cek kode. App-nya sendiri file statis, ngga perlu build.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "node --check lib.js && node --check app.js && node --check sw.js && node --check api/resolve.js"
+  }
+}
