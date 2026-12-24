@@ -1,0 +1,8 @@
+# Rahasia (token Foursquare dll.): jangan pernah di-commit
+.env
+.env.*
+
+# Folder kerja lokal
+.claude/worktrees/
+node_modules/
+__pycache__/
