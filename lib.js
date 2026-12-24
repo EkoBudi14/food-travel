@@ -50,6 +50,26 @@ function findDup(places, name, at, exceptId) {
 }
 
 // ===== Link Google Maps =====
+// Kategori app dari jenis tempat di Google ("Kedai Kopi", "Restoran Bakso", "Toko Kue") atau dari nama.
+// Urutan penting: "Mie Ayam" = Bakmi/Mie, "Sate Ayam" = Sate, "Bakso Ikan" = Bakso.
+const CAT_RULES = [
+  ['Bakso', /\bbakso\b|meatball/],
+  ['Sate', /\bsate\b|satay/],
+  ['Bakmi/Mie', /\bbakmi\b|\bmie?\b|ramen|noodle|\budon\b|\bsoba\b|kwetiau|kwetiaw/],
+  ['Seafood', /seafood|makanan laut|\bikan\b|\bfish\b|kepiting|\budang\b/],
+  ['Ayam', /\bayam\b|chicken|\bwings?\b/],
+  ['Dessert', /toko roti|toko kue|\bkue\b|dessert|es krim|ice cream|gelato|donat|donut|bakery|pastry|patiseri|martabak manis/],
+  ['Kopi', /\bkopi\b|\bkafe\b|\bcafe\b|coffee|kedai teh|tea house|espresso/],
+  ['Nasi', /\bnasi\b|padang|warteg|\bgudeg\b/]
+];
+function catFromType(...texts) {
+  for (const t of texts) {
+    const n = normText(t);
+    if (n) for (const [cat, re] of CAT_RULES) if (re.test(n)) return cat;
+  }
+  return '';
+}
+
 // Alamat dari Google Maps dirapiin: buang RT/RW, "Kec.", "Kota", nama provinsi panjang.
 // "Jl. A No.2, RT.3/RW.3, Pd. Labu, Kec. Cilandak, Kota Jakarta Selatan, Daerah Khusus Ibukota Jakarta 12450"
 //  -> "Jl. A No.2, Pd. Labu, Cilandak, Jakarta Selatan, DKI Jakarta 12450"
@@ -151,7 +171,7 @@ function toggleVisit(visits, day) {
   return [...set].sort().slice(-400);
 }
 
-const lib = { esc, normText, sameAsCat, distKm, fmt, fmtT, openState, findDup, GMAPS_RE, parseGmaps, shareName, tidyAddr, sameName, changedKeys,
+const lib = { esc, normText, sameAsCat, distKm, fmt, fmtT, openState, findDup, GMAPS_RE, parseGmaps, shareName, tidyAddr, sameName, catFromType, changedKeys,
   TAGS, tagLabel, localDate, fmtDate, daysAgo, agoText, toggleVisit };
 if (typeof module === 'object' && module.exports) module.exports = lib;
 else root.MDLib = lib;

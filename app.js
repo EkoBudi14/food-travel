@@ -1,5 +1,5 @@
 {
-const { esc, normText, sameAsCat, distKm, fmt, fmtT, openState, GMAPS_RE, parseGmaps, shareName, tidyAddr, sameName, changedKeys,
+const { esc, normText, sameAsCat, distKm, fmt, fmtT, openState, GMAPS_RE, parseGmaps, shareName, tidyAddr, sameName, catFromType, changedKeys,
   TAGS, tagLabel, localDate, fmtDate, daysAgo, agoText, toggleVisit } = MDLib;
 const KEY = 'makan-dekat-v1';
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1365,18 +1365,18 @@ async function importLink(text) {
   // Teks bagikan dari app Google Maps biasanya: "Nama tempat\nhttps://maps.app.goo.gl/…"
   const textName = shareName(text, link);
   $('coord').textContent = 'Buka link Google Maps…';
-  let info = parseGmaps(link), failed = false;
-  if (info.lat == null) {
-    try {
-      const r = await fetch('api/resolve?u=' + encodeURIComponent(link), { signal: AbortSignal.timeout?.(12000) });
-      const d = r.ok ? await r.json() : {};
-      failed = !r.ok;
-      info = { ...info, ...parseGmaps(d.url || '') };
-      if (!info.name && d.name) { info.name = d.name; info.addr = d.addr; } // link ?cid= dll: dari pratinjau link
-      if (d.lat != null) { info.lat = d.lat; info.lng = d.lng; }
-    } catch { failed = true; }
-    if (tag !== importTag) return true;
-  }
+  let info = parseGmaps(link), failed = false, gType = '';
+  // Server: buka link pendek + jenis tempat dari Google ("Kedai Kopi") buat kategori.
+  // Link yang udah ada titiknya ngga perlu nunggu lama kalau server lambat.
+  try {
+    const r = await fetch('api/resolve?u=' + encodeURIComponent(link), { signal: AbortSignal.timeout?.(info.lat == null ? 12000 : 4000) });
+    const d = r.ok ? await r.json() : {};
+    failed = !r.ok;
+    gType = d.type || '';
+    if (info.lat == null) info = { ...info, ...parseGmaps(d.url || '') };
+    if (!info.name && d.name) { info.name = d.name; info.addr = d.addr; } // link ?cid= dll: dari pratinjau link
+  } catch { failed = true; }
+  if (tag !== importTag) return true;
   const name = info.name || textName;
   // Link dari app Google Maps di HP sering ngga bawa titik, cuma nama + alamat: titiknya dicari dari alamat
   let at = info.lat != null ? { lat: info.lat, lng: info.lng } : null, how = 'link';
@@ -1408,7 +1408,9 @@ async function importLink(text) {
     .sort((a, b) => (b.st - a.st) || (a.d - b.d))[0]?.o : null;
   if (o && how !== 'link') { at = { lat: o.lat, lng: o.lng }; how = 'data'; }
   $('fAddr').value = tidyAddr(info.addr) || o?.addr || '';
-  if (o?.cat && !formCat()) drawFormCats(o.cat);
+  // Kategori: jenis tempat dari Google dulu, lalu data tempat, lalu tebakan dari nama
+  const cat = catFromType(gType) || o?.cat || catFromType(name);
+  if (cat && !formCat()) drawFormCats(cat);
   setPick(at);
   $('coord').textContent = {
     link: 'Titik diambil dari link Google Maps. Geser pin kalau kurang pas.',
@@ -1593,7 +1595,7 @@ function toast(msg, action) {
   }
   t.classList.add('show');
   clearTimeout(toastT);
-  toastT = setTimeout(() => t.classList.remove('show', 'act'), action ? UNDO_MS : 2600);
+  toastT = action?.stay ? 0 : setTimeout(() => t.classList.remove('show', 'act'), action ? UNDO_MS : 2600);
 }
 
 // Hapus dengan undo: hapus di HP dulu, masuk antrean kirim setelah UNDO_MS
@@ -1872,6 +1874,31 @@ if ('serviceWorker' in navigator) {
   // biar ngga perlu tutup-buka app dulu
   navigator.serviceWorker.addEventListener('controllerchange', () => tileLayers.forEach(l => l.redraw()));
 }
+
+// ===== Versi baru =====
+// Tab yang dibiarin kebuka tetap jalan pakai kode lama walau app udah di-update (misal fix baru
+// udah live tapi tab-nya belum dimuat ulang). Cek sidik file kode (ETag) tiap balik ke tab,
+// tiap fokus, dan tiap 15 menit; kalau beda dari pas dibuka, tawarin muat ulang.
+const CODE_FILES = ['app.js', 'lib.js', 'app.css'];
+let codeTag = null, codeAt = 0;
+async function checkUpdate(force) {
+  if (!navigator.onLine || (!force && Date.now() - codeAt < 60000)) return;
+  codeAt = Date.now();
+  try {
+    const tags = await Promise.all(CODE_FILES.map(f => fetch(f, { method: 'HEAD', cache: 'no-store' })
+      .then(r => r.ok ? r.headers.get('etag') || r.headers.get('last-modified') || '' : '')));
+    const v = tags.join('|');
+    if (!tags.every(Boolean)) return;
+    if (codeTag === null) { codeTag = v; return; }
+    if (v !== codeTag) { // muncul lagi tiap cek, kalau toast-nya ketiban pesan lain
+      toast('Ada versi baru app.', { label: 'Muat ulang', stay: true, fn: () => location.reload() });
+    }
+  } catch {}
+}
+addEventListener('load', () => checkUpdate(true));
+addEventListener('focus', () => checkUpdate());
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+setInterval(() => { if (document.visibilityState === 'visible') checkUpdate(true); }, 15 * 60000);
 
 addEventListener('resize', () => map.invalidateSize());
 // Status Buka/Tutup berubah seiring jam

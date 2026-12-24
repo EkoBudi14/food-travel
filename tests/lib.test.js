@@ -129,3 +129,17 @@ test('sameName: cabang sama vs cabang lain', () => {
   assert.equal(L.sameName('Sate Khas Senayan', 'Sate Khas Senayan Kebon Sirih'), true);
   assert.equal(L.sameName('Bakmi GM Pasar Baru', 'Bakmi GM'), true);
 });
+
+test('catFromType: jenis tempat Google & nama', () => {
+  assert.equal(L.catFromType('Kedai Kopi'), 'Kopi');
+  assert.equal(L.catFromType('Restoran Makanan Laut'), 'Seafood');
+  assert.equal(L.catFromType('Toko Kue'), 'Dessert');
+  assert.equal(L.catFromType('Restoran Ayam Goreng'), 'Ayam');
+  assert.equal(L.catFromType('Restoran Padang'), 'Nasi');
+  assert.equal(L.catFromType('Coffee shop'), 'Kopi');
+  assert.equal(L.catFromType('Restoran Indonesia'), '');
+  assert.equal(L.catFromType('', 'Mie Ayam Pak Kumis'), 'Bakmi/Mie');
+  assert.equal(L.catFromType('', 'Sate Ayam Madura'), 'Sate');
+  assert.equal(L.catFromType('Restoran Jepang', 'Foresthree Coffee & Kitchen Cilandak'), 'Kopi');
+  assert.equal(L.catFromType('', 'Kemiri Resto'), '');
+});

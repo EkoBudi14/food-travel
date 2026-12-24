@@ -1,6 +1,6 @@
 // Vercel Function: buka link pendek Google Maps (maps.app.goo.gl) jadi link panjang + titik koordinat.
 // Browser ngga bisa ikutin redirect link pendek sendiri (diblokir CORS), jadi lewat sini.
-// Pakai: GET /api/resolve?u=https://maps.app.goo.gl/xxxx  ->  { url, name?, addr? }
+// Pakai: GET /api/resolve?u=https://maps.app.goo.gl/xxxx  ->  { url, name?, addr?, type? }
 // Cuma mau buka domain Google, biar ngga bisa dipakai buat buka situs lain.
 //
 // Catatan: link yang dibagikan dari app Google Maps di HP sekarang sering ngga bawa titik sama sekali,
@@ -54,33 +54,40 @@ module.exports = async (req, res) => {
   let url;
   try { url = new URL(new URL(req.url, 'http://x').searchParams.get('u') || ''); } catch { return send(res, 400, { error: 'link ngga valid' }); }
   if (url.protocol !== 'https:' || !OK_HOST(url.hostname)) return send(res, 400, { error: 'bukan link Google Maps' });
-  if (HAS_POINT.test(url.href)) return send(res, 200, { url: url.href });
 
   const deadline = Date.now() + BUDGET;
-  let out;
-  try {
-    const hit = await follow(url, UA, deadline, true);
-    hit.res?.body?.cancel().catch(() => {});
-    url = hit.url;
-    out = { url: url.href };
-  } catch {
-    return send(res, 502, { error: 'gagal buka link' });
+  const out = { url: url.href };
+  if (!HAS_POINT.test(url.href)) {
+    try {
+      const hit = await follow(url, UA, deadline, true);
+      hit.res?.body?.cancel().catch(() => {});
+      url = hit.url;
+      out.url = url.href;
+    } catch {
+      return send(res, 502, { error: 'gagal buka link' });
+    }
   }
 
-  // Ngga ada titik & ngga ada nama di link (misal ?cid=): ambil "Nama · Alamat" dari pratinjau link
-  if (!HAS_POINT.test(url.href) && !HAS_NAME.test(url.pathname)) {
-    try {
-      const { res: r } = await follow(url, PREVIEW_UA, deadline, false);
-      if (r?.ok) {
-        const html = (await r.text()).slice(0, 1e6);
-        const m = html.match(/<meta content="([^"]{1,400})" property="og:title"/) || html.match(/property="og:title" content="([^"]{1,400})"/);
-        const [name, ...addr] = m ? unent(m[1]).split(' · ') : [];
-        if (name && name.trim() !== 'Google Maps') {
-          out.name = name.trim();
-          if (addr.length) out.addr = addr.join(', ').trim();
-        }
+  // Pratinjau link (kayak di WhatsApp): og:title "Nama · Alamat", og:description "★★★★★ · Kedai Kopi".
+  // Nama/alamat dipakai kalau link-nya ngga bawa nama (misal ?cid=); jenis tempat buat nebak kategori.
+  try {
+    // Link /maps/place/... dibuang parameter tambahannya (utm, g_ep, ...): pakai itu Google ngga ngasih jenis tempat
+    const pv = HAS_NAME.test(url.pathname) ? new URL(url.origin + url.pathname) : url;
+    const { res: r } = await follow(pv, PREVIEW_UA, deadline, false);
+    if (r?.ok) {
+      const html = (await r.text()).slice(0, 1e6);
+      const meta = k => {
+        const m = html.match(new RegExp(`<meta content="([^"]{1,400})" property="og:${k}"`)) || html.match(new RegExp(`property="og:${k}" content="([^"]{1,400})"`));
+        return m ? unent(m[1]).trim() : '';
+      };
+      const [name, ...addr] = meta('title').split(' · ');
+      if (name && name !== 'Google Maps' && !HAS_NAME.test(url.pathname)) {
+        out.name = name.trim();
+        if (addr.length) out.addr = addr.join(', ').trim();
       }
-    } catch {} // nama cuma bonus; link-nya tetap dikirim
-  }
+      const type = meta('description').split(' · ').map(t => t.trim()).find(t => t && !/[★☆]/.test(t));
+      if (type && type.length <= 60 && !/google maps/i.test(type)) out.type = type;
+    }
+  } catch {} // pratinjau cuma bonus; link-nya tetap dikirim
   return send(res, 200, out);
 };
