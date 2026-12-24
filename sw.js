@@ -1,6 +1,8 @@
 const VERSION = 'makan-dekat-v18';
 const TILES = 'makan-dekat-tiles';
 const TILE_LIMIT = 800; // aturan OSM: tile harus di-cache, jangan diunduh ulang terus
+// Penting: fetch() di sini kena aturan connect-src di CSP (vercel.json), bukan img-src.
+// Host tile peta wajib ada di connect-src, kalau ngga peta jadi kosong begitu service worker aktif.
 
 const SHELL = [
   './',

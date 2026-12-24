@@ -37,8 +37,10 @@ let lastRenderPos = null, lastRenderT = 0;
 // Aturan pakai OSM buat app kecil: wajib atribusi + tile di-cache (sw.js nyimpen 800 tile terakhir).
 // Kalau penggunanya sudah ribuan, pindah ke penyedia tile berbayar/akun (Stadia, MapTiler).
 // Mode gelap: tile yang sama dibalik warnanya pakai CSS.
+// crossOrigin: tile diminta pakai CORS (OSM izinkan), biar service worker bisa nyimpen buat offline.
+// Tanpa ini responsnya "opaque" dan ngga pernah masuk cache.
 const tiles = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19, keepBuffer: 4, updateWhenZooming: false,
+  maxZoom: 19, keepBuffer: 4, updateWhenZooming: false, crossOrigin: true,
   attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 });
 // m = isi pin (ikon kategori atau huruf, sudah aman dari HTML)
