@@ -1,0 +1,44 @@
+# Backup data tempat dari Supabase ke backup/places.json, 2x seminggu.
+# Sekalian bikin project Supabase gratis tetap aktif (ngga di-pause karena sepi).
+# Kalau datanya sama, ngga ada commit. Bisa juga dijalankan manual dari tab Actions.
+# Balikin data: python scripts/backup_places.py --restore
+name: Backup data
+
+on:
+  schedule:
+    - cron: '0 20 * * 0,3'   # Senin & Kamis 03:00 WIB
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Ambil data dari Supabase
+        run: python scripts/backup_places.py
+
+      - name: Commit kalau ada perubahan
+        run: |
+          if [ -z "$(git status --porcelain backup)" ]; then
+            echo "Data sama, ngga ada commit."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add backup
+          git commit -m "backup data $(date -u +%F)"
+          git pull --rebase
+          git push

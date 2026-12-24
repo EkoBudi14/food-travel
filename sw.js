@@ -1,6 +1,6 @@
-const VERSION = 'makan-dekat-v14';
+const VERSION = 'makan-dekat-v15';
 const TILES = 'makan-dekat-tiles';
-const TILE_LIMIT = 400;
+const TILE_LIMIT = 800; // aturan OSM: tile harus di-cache, jangan diunduh ulang terus
 
 const SHELL = [
   './',
@@ -37,6 +37,9 @@ self.addEventListener('fetch', e => {
 
   if (/(^|\.)(googleapis|gstatic)\.com$/.test(url.hostname) && !url.hostname.startsWith('fonts.')) return;
   if (url.hostname.endsWith('.supabase.co') || url.hostname === 'api.geoapify.com' || url.hostname === 'photon.komoot.io' || url.hostname === 'nominatim.openstreetmap.org') return;
+
+  // API (buka link Google Maps): selalu langsung ke server
+  if (url.origin === self.location.origin && url.pathname.includes('/api/')) return;
 
   const isConfig = url.origin === self.location.origin && url.pathname.endsWith('/config.js');
   if (req.mode === 'navigate' || isConfig) {

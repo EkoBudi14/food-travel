@@ -275,6 +275,18 @@ dialog[open]::backdrop{animation:fadeIn .3s}
 .hrs input:disabled{opacity:.4}
 .hrs .opt{flex:none;min-height:48px}
 .btn.del{justify-content:center;background:none;color:var(--acc);border:1px solid var(--line)}
+/* Petunjuk pasang di iPhone */
+.steps{margin:0;list-style:none;counter-reset:s}
+.steps li{display:flex;align-items:center;gap:14px;font-size:15px;line-height:1.45}
+.sic{flex:none;width:44px;height:44px;border-radius:14px;background:var(--card);color:#1a73e8;display:grid;place-items:center}
+.sic svg{width:22px;height:22px}
+.steps .snote{display:block;font-size:13px;color:var(--mut);padding-top:4px}
+/* Peringatan tempat dobel */
+.dup{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;border-radius:14px;background:#ffb62729;border:1px solid var(--sun);font-size:14px;line-height:1.4}
+.dup span{flex:1}
+.dup .btn{flex:none;min-height:38px;font-size:14px;background:var(--sheet)}
+.dup.shake{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 </style>
 <dialog id="fdlg" aria-labelledby="fdlgTitle">
   <div class="dlg">
@@ -290,6 +302,23 @@ dialog[open]::backdrop{animation:fadeIn .3s}
   </div>
 </dialog>
 
+<!-- iPhone/iPad: Safari ngga punya tombol install otomatis, jadi kasih petunjuk -->
+<dialog id="idlg" aria-labelledby="idlgTitle">
+  <div class="dlg">
+    <div class="dh">
+      <h3 id="idlgTitle">Pasang di iPhone</h3>
+      <button type="button" class="ib" data-close aria-label="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <ol class="db steps">
+      <li><span class="sic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"/></svg></span><span>Ketuk tombol <b>Bagikan</b> di Safari (bawah layar, atau atas di iPad).</span></li>
+      <li><span class="sic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span><span>Gulir ke bawah, pilih <b>Tambah ke Layar Utama</b>.</span></li>
+      <li><span class="sic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l5 5 9-10"/></svg></span><span>Ketuk <b>Tambah</b>. Makan Dekat muncul di layar utama kayak app biasa.</span></li>
+      <li class="snote">Ngga ada pilihannya? Buka web ini di Safari dulu, jangan dari dalam WhatsApp atau Instagram.</li>
+    </ol>
+    <div class="df"><button type="button" class="btn pri" data-close>Oke</button></div>
+  </div>
+</dialog>
+
 <dialog id="dlg">
   <form class="dlg" id="form" novalidate>
     <div class="dh">
@@ -297,7 +326,7 @@ dialog[open]::backdrop{animation:fadeIn .3s}
       <button type="button" class="ib" id="btnX" aria-label="Tutup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div class="db">
-      <label class="f">Cari tempat atau alamat
+      <label class="f">Cari tempat, alamat, atau tempel link Google Maps
         <div class="srow">
           <div class="ac">
             <input id="fAddr" placeholder="Contoh: Bakmi GM Cikini" autocomplete="off" enterkeyhint="search">
@@ -313,6 +342,7 @@ dialog[open]::backdrop{animation:fadeIn .3s}
         <button type="button" class="btn here" id="btnHere">Pakai lokasi saya</button>
       </div>
       <p id="coord">Cari, ketuk peta, atau geser pin buat titik pas.</p>
+      <div class="dup" id="dup" role="alert" hidden></div>
       <label class="f">Nama tempat<input id="fName" required placeholder="Bakmi GM"></label>
       <label class="f">Catatan / menu andalan<input id="fNote" placeholder="Bakmi ayam, pangsit goreng"></label>
       <div class="f">Kategori<div class="fcats" id="fCats"></div>
@@ -356,7 +386,7 @@ dialog[open]::backdrop{animation:fadeIn .3s}
     </div>
     <div class="df">
       <button type="button" class="btn" id="btnCancel">Batal</button>
-      <button type="submit" class="btn pri">Simpan</button>
+      <button type="submit" class="btn pri" id="btnSave">Simpan</button>
     </div>
   </form>
 </dialog>
@@ -416,8 +446,14 @@ try {
 let follow = true;
 
 let me = null, acc = 0;
-// Mode gelap: tile OSM yang sama dibalik warnanya pakai CSS (gratis, tanpa key, tetap jalan offline)
-const tiles = () => L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', keepBuffer: 4, updateWhenZooming: false });
+// Peta OpenStreetMap: datanya paling baru (perubahan di OSM muncul dalam hitungan menit).
+// Aturan pakai OSM buat app kecil: wajib atribusi + tile di-cache (sw.js nyimpen 800 tile terakhir).
+// Kalau penggunanya sudah ribuan, pindah ke penyedia tile berbayar/akun (Stadia, MapTiler).
+// Mode gelap: tile yang sama dibalik warnanya pakai CSS.
+const tiles = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, keepBuffer: 4, updateWhenZooming: false,
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+});
 // m = isi pin (ikon kategori atau huruf, sudah aman dari HTML)
 const pinIcon = (m, hot, want, sel) => L.divIcon({ className: '', html: `<div class="pin${hot ? ' hot' : want ? ' want' : ''}${sel ? ' sel' : ''}"><b>${m}</b></div>`, iconSize: [34, 34], iconAnchor: [17, 41], popupAnchor: [0, -38] });
 
@@ -1057,7 +1093,41 @@ function setPick(latlng) {
   } else pickMarker.setLatLng(picked);
   pickMap.flyTo(picked, Math.max(pickMap.getZoom(), 17), { duration: .4 });
   $('coord').textContent = `Titik: ${picked.lat}, ${picked.lng} · geser pin kalau kurang pas`;
+  drawDup();
 }
+
+// ===== Cek dobel =====
+// Nama mirip + jaraknya < 300 m dari tempat yang sudah disimpan = kemungkinan dobel.
+// Simpan pertama kali ditahan dulu; tekan "Tetap simpan" kalau memang beda tempat.
+let dupAck = null;
+function findDup() {
+  const n = normText($('fName').value);
+  if (!picked || n.length < 3) return null;
+  let best = null;
+  for (const p of places) {
+    if (p.id === editingId) continue;
+    const pn = normText(p.name);
+    if (!pn || !(pn.includes(n) || n.includes(pn))) continue;
+    const d = distKm(picked, p);
+    if (d < .3 && (!best || d < best.d)) best = { p, d };
+  }
+  return best;
+}
+function drawDup() {
+  const dup = findDup();
+  $('dup').hidden = !dup;
+  if (!dup) { dupAck = null; $('btnSave').textContent = 'Simpan'; return null; }
+  $('dup').innerHTML = `<span><b>${esc(dup.p.name)}</b> udah ada di daftar, ${fmt(dup.d)} dari titik ini.</span>`
+    + `<button type="button" class="btn" data-dup="${esc(dup.p.id)}">Lihat</button>`;
+  $('btnSave').textContent = dupAck === dup.p.id ? 'Tetap simpan' : 'Simpan';
+  return dup;
+}
+$('dup').addEventListener('click', e => {
+  const b = e.target.closest('[data-dup]');
+  if (!b) return;
+  dlg.close();
+  openDetail(b.dataset.dup);
+});
 
 let editingId = null;
 
@@ -1143,6 +1213,7 @@ const myName = () => { try { return localStorage.getItem(BY_KEY) || ''; } catch 
 function openForm(p, pre) {
   $('form').reset(); picked = null; suggs = []; drawSugg();
   editingId = p ? p.id : null;
+  dupAck = null; $('dup').hidden = true; $('btnSave').textContent = 'Simpan';
   $('dlgTitle').textContent = p ? 'Edit tempat' : 'Tambah tempat';
   $('coord').textContent = 'Cari, ketuk peta, atau geser pin buat titik pas.';
   const src = p || pre;
@@ -1205,7 +1276,7 @@ $('btnHere').addEventListener('click', async () => {
   catch (err) { $('coord').textContent = locMsg(err); }
 });
 
-$('fName').addEventListener('input', refreshPin);
+$('fName').addEventListener('input', () => { refreshPin(); drawDup(); });
 
 // Google Places (kalau ada API key), fallback ke Photon / Nominatim
 const GEOKEY = (window.APP_CONFIG || {}).geoapifyKey || '';
@@ -1510,9 +1581,86 @@ async function searchNominatim(q) {
   return suggs.length;
 }
 
+// ===== Impor dari link Google Maps =====
+// Link panjang (google.com/maps/place/...) dibaca langsung di HP.
+// Link pendek (maps.app.goo.gl, yang biasa dibagikan app Google Maps) dibuka dulu lewat
+// api/resolve.js di Vercel, karena browser ngga bisa ikutin redirect-nya (CORS).
+const GMAPS_RE = /https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs|(?:www\.|maps\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\S*/i;
+
+function parseGmaps(u) {
+  let url;
+  try { url = new URL(u); } catch { return {}; }
+  const out = {};
+  // Nama dari /maps/place/Nama+Tempat/ atau /maps/search/Nama/
+  const pm = url.pathname.match(/\/maps\/(?:place|search)\/([^/]+)/);
+  if (pm) {
+    const [name, ...addr] = decodeURIComponent(pm[1].replace(/\+/g, ' ')).split(',').map(s => s.trim());
+    out.name = name;
+    if (addr.length) out.addr = addr.join(', ');
+  }
+  // Titik: !3d..!4d.. = titik tempatnya persis; @lat,lng = tengah peta (cadangan)
+  const exact = [...u.matchAll(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/g)].pop();
+  let ll = exact ? exact.slice(1) : null;
+  if (!ll) for (const k of ['q', 'query', 'll', 'destination', 'center']) {
+    const m = (url.searchParams.get(k) || '').match(/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/);
+    if (m) { ll = m.slice(1); break; }
+  }
+  if (!ll) { const at = u.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/); if (at) ll = at.slice(1); }
+  if (ll && Math.abs(+ll[0]) <= 90 && Math.abs(+ll[1]) <= 180) { out.lat = +ll[0]; out.lng = +ll[1]; }
+  if (!out.name) {
+    const q = url.searchParams.get('q') || url.searchParams.get('query') || '';
+    if (q && !/^\s*-?\d+\.\d+\s*,/.test(q)) out.name = q.split(',')[0].trim();
+  }
+  return out;
+}
+
+let importTag = 0;
+async function importLink(text) {
+  const m = text.match(GMAPS_RE);
+  if (!m) return false;
+  const link = m[0], tag = ++importTag;
+  clearTimeout(timer); ctrl?.abort();
+  suggs = []; drawSugg();
+  // Teks bagikan dari app Google Maps biasanya: "Nama tempat\nhttps://maps.app.goo.gl/…"
+  const textName = text.replace(link, '').split('\n').map(s => s.trim().replace(/[\s:,–-]+$/, '')).find(Boolean) || '';
+  $('coord').textContent = 'Buka link Google Maps…';
+  let info = parseGmaps(link);
+  if (info.lat == null) {
+    try {
+      const r = await fetch('api/resolve?u=' + encodeURIComponent(link));
+      const d = r.ok ? await r.json() : {};
+      info = { ...info, ...parseGmaps(d.url || ''), ...(d.lat != null ? { lat: d.lat, lng: d.lng } : {}) };
+    } catch {}
+    if (tag !== importTag) return true;
+  }
+  const name = info.name || textName;
+  if (info.lat == null) {
+    if (name) { $('fAddr').value = name; searchNow(); }
+    else $('coord').textContent = 'Link-nya ngga kebaca. Ketik nama tempatnya aja.';
+    return true;
+  }
+  if (!$('fName').value.trim() && name) $('fName').value = name;
+  const at = { lat: info.lat, lng: info.lng };
+  // Lengkapi alamat & kategori dari data Overture kalau ada tempat yang cocok di situ
+  await loadNear(at, .5);
+  if (tag !== importTag) return true;
+  const n = normText(name);
+  const o = n ? ovt
+    .filter(o => Math.abs(o.lat - at.lat) < .003 && Math.abs(o.lng - at.lng) < .003)
+    .map(o => [distKm(o, at), o])
+    .filter(([d, o]) => d < .2 && (o.n.includes(n) || n.includes(o.n.trim())))
+    .sort((a, b) => a[0] - b[0])[0]?.[1] : null;
+  $('fAddr').value = o?.addr || info.addr || '';
+  if (o?.cat && !formCat()) drawFormCats(o.cat);
+  setPick(at);
+  $('coord').textContent = 'Titik diambil dari link Google Maps. Geser pin kalau kurang pas.';
+  return true;
+}
+
 async function searchNow() {
   const q = $('fAddr').value.trim();
   if (!q) return;
+  if (GMAPS_RE.test(q)) { $('fAddr').blur(); importLink(q); return; }
   clearTimeout(timer);
   ctrl?.abort();
   $('fAddr').blur();
@@ -1555,6 +1703,8 @@ $('btnSearch').addEventListener('click', searchNow);
 $('fAddr').addEventListener('input', e => {
   clearTimeout(timer);
   const q = e.target.value.trim();
+  // Tempel link Google Maps: langsung dibaca (tunggu sebentar, siapa tahu masih ngetik)
+  if (GMAPS_RE.test(q)) { suggs = []; drawSugg(); timer = setTimeout(() => importLink(q), 250); return; }
   if (q.length < 3) { suggs = []; drawSugg(); return; }
   timer = setTimeout(() => search(q), 350);
 });
@@ -1587,6 +1737,16 @@ $('form').addEventListener('submit', e => {
   const name = $('fName').value.trim();
   if (!picked) { $('coord').textContent = 'Pilih titik lokasinya dulu.'; return; }
   if (!name) { $('fName').focus(); return; }
+  // Kemungkinan dobel: tahan sekali, tunjukin peringatannya
+  const dup = drawDup();
+  if (dup && dupAck !== dup.p.id) {
+    dupAck = dup.p.id;
+    $('btnSave').textContent = 'Tetap simpan';
+    const w = $('dup');
+    w.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    w.classList.remove('shake'); void w.offsetWidth; w.classList.add('shake');
+    return;
+  }
   // Kategori baru sudah diketik tapi lupa tekan Tambah: pakai aja
   if (!$('newCatRow').hidden && $('fNewCat').value.trim()) addNewCat();
   const data = {
@@ -1864,16 +2024,25 @@ if (sb) {
 }
 
 // PWA
+// Android/Chrome: pakai prompt install bawaan. iPhone/iPad: ngga ada, jadi tampilkan petunjuk.
 let installEvt = null;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installed = () => navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+if (isIOS && !installed()) $('btnInstall').style.display = 'inline-flex';
 addEventListener('beforeinstallprompt', e => {
   e.preventDefault(); installEvt = e;
   $('btnInstall').style.display = 'inline-flex';
 });
 $('btnInstall').addEventListener('click', async () => {
-  if (!installEvt) return;
-  installEvt.prompt();
-  await installEvt.userChoice;
-  installEvt = null; $('btnInstall').style.display = 'none';
+  if (installEvt) {
+    installEvt.prompt();
+    await installEvt.userChoice;
+    installEvt = null; $('btnInstall').style.display = 'none';
+  } else if (isIOS) $('idlg').showModal();
+});
+addEventListener('appinstalled', () => { $('btnInstall').style.display = 'none'; });
+$('idlg').addEventListener('click', e => {
+  if (e.target === $('idlg') || e.target.closest('[data-close]')) $('idlg').close();
 });
 if ('serviceWorker' in navigator) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
