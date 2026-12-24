@@ -118,11 +118,13 @@
           </div>
           <button type="button" class="btn pri" id="btnSearch" aria-label="Cari">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+            <span class="spin" aria-hidden="true"></span>
           </button>
         </div>
       </label>
       <div class="mapbox">
         <div id="pickMap"></div>
+        <div class="mapload" id="mapLoad" role="status" hidden><span class="spin" aria-hidden="true"></span><b id="mapLoadTx"></b></div>
         <button type="button" class="btn here" id="btnHere">Pakai lokasi saya</button>
       </div>
       <p id="coord">Cari, ketuk peta, atau geser pin buat titik pas.</p>

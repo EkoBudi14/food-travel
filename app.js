@@ -945,6 +945,7 @@ const myName = () => { try { return localStorage.getItem(BY_KEY) || ''; } catch 
 
 // p = tempat yang diedit. pre = isian awal tempat baru (dari "Sekitar kamu").
 function openForm(p, pre) {
+  ++importTag; setBusy(''); // link yang masih dibaca dari form sebelumnya ngga boleh ngisi form ini
   $('form').reset(); picked = null; suggs = []; drawSugg();
   editingId = p ? p.id : null;
   dupAck = null; $('dup').hidden = true; $('btnSave').textContent = 'Simpan';
@@ -1355,8 +1356,26 @@ async function searchNominatim(q) {
 // Link pendek (maps.app.goo.gl, yang biasa dibagikan app Google Maps) dibuka dulu lewat
 // api/resolve.js di Vercel, karena browser ngga bisa ikutin redirect-nya (CORS).
 
-let importTag = 0;
+let importTag = 0, busyTag = 0;
+
+// Loading: spinner di tombol cari + lapisan di peta + langkah yang lagi jalan. msg kosong = selesai.
+function setBusy(msg, tag = 0) {
+  const on = !!msg, b = $('btnSearch');
+  busyTag = on ? tag : 0;
+  b.classList.toggle('busy', on);
+  b.disabled = on;
+  b.setAttribute('aria-busy', on);
+  $('mapLoad').hidden = !on;
+  if (on) $('mapLoadTx').textContent = $('coord').textContent = msg;
+}
+
 async function importLink(text) {
+  const tag = importTag + 1; // importLinkRun naikin importTag jadi segini kalau teksnya link
+  try { return await importLinkRun(text); }
+  finally { if (busyTag === tag) setBusy(''); } // yang lebih baru jangan ikut dimatiin
+}
+
+async function importLinkRun(text) {
   const m = text.match(GMAPS_RE);
   if (!m) return false;
   const link = m[0], tag = ++importTag;
@@ -1364,7 +1383,7 @@ async function importLink(text) {
   suggs = []; drawSugg();
   // Teks bagikan dari app Google Maps biasanya: "Nama tempat\nhttps://maps.app.goo.gl/…"
   const textName = shareName(text, link);
-  $('coord').textContent = 'Buka link Google Maps…';
+  setBusy('Baca link Google Maps…', tag);
   let info = parseGmaps(link), failed = false, gType = '';
   // Server: buka link pendek + jenis tempat dari Google ("Kedai Kopi") buat kategori.
   // Link yang udah ada titiknya ngga perlu nunggu lama kalau server lambat.
@@ -1381,12 +1400,13 @@ async function importLink(text) {
   // Link dari app Google Maps di HP sering ngga bawa titik, cuma nama + alamat: titiknya dicari dari alamat
   let at = info.lat != null ? { lat: info.lat, lng: info.lng } : null, how = 'link';
   if (!at && info.addr) {
-    $('coord').textContent = 'Link ini ngga bawa titik. Nyari dari alamatnya…';
+    setBusy('Link ini ngga bawa titik. Nyari titik dari alamatnya…', tag);
     const g = await geocodeAddr(info.addr);
     if (tag !== importTag) return true;
     if (g) { at = { lat: g.lat, lng: g.lng }; how = g.exact ? 'addr' : 'area'; }
   }
   if (!at) {
+    setBusy('');
     if (name) { $('fAddr').value = name; searchNow(); }
     else $('coord').textContent = failed
       ? 'Gagal buka link (sinyal atau Google lagi lambat). Tekan cari lagi, atau ketik nama tempatnya.'
@@ -1397,6 +1417,7 @@ async function importLink(text) {
   // Cocokkan sama data tempat (Overture + Foursquare) di sekitar titik: titik, alamat & kategorinya lebih pas.
   // Dari alamat: cari sampai 2 km, utamakan yang jalannya sama (biar ngga ketuker cabang lain).
   const R = how === 'link' ? .2 : 2;
+  setBusy('Nyocokin sama data tempat…', tag);
   await loadNear(at, R);
   if (tag !== importTag) return true;
   const street = normText((tidyAddr(info.addr).split(',')[0] || '').replace(/\b(jl|jln|jalan|no|gg|gang)\b\.?/gi, ' ').replace(/\d+\w*/g, ' '));
@@ -1425,6 +1446,7 @@ async function searchNow() {
   const q = $('fAddr').value.trim();
   if (!q) return;
   if (GMAPS_RE.test(q)) { $('fAddr').blur(); importLink(q); return; }
+  if (busyTag) { ++importTag; setBusy(''); } // cari yang lain: batalin baca link
   clearTimeout(timer);
   ctrl?.abort();
   $('fAddr').blur();
@@ -1469,6 +1491,7 @@ $('fAddr').addEventListener('input', e => {
   const q = e.target.value.trim();
   // Tempel link Google Maps: langsung dibaca (tunggu sebentar, siapa tahu masih ngetik)
   if (GMAPS_RE.test(q)) { suggs = []; drawSugg(); timer = setTimeout(() => importLink(q), 250); return; }
+  if (busyTag) { ++importTag; setBusy(''); } // ganti ngetik yang lain: batalin baca link
   if (q.length < 3) { suggs = []; drawSugg(); return; }
   timer = setTimeout(() => search(q), 350);
 });

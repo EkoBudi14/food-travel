@@ -187,6 +187,17 @@ dialog[open]::backdrop{animation:fadeIn .3s}
 #pickMap{height:min(34dvh,280px);border-radius:16px;overflow:hidden}
 .here{position:absolute;z-index:500;right:10px;bottom:10px;min-height:38px;font-size:13px;box-shadow:0 3px 12px #0003;background:var(--sheet)}
 #coord{font-size:13px;color:var(--mut);margin:0}
+/* Loading pas baca link Google Maps: spinner di tombol cari + lapisan di atas peta */
+.spin{display:inline-block;width:22px;height:22px;border-radius:50%;border:3px solid currentColor;border-right-color:transparent;animation:rot .7s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+#btnSearch .spin{display:none;width:20px;height:20px;border-width:2.5px}
+#btnSearch.busy svg{display:none}
+#btnSearch.busy .spin{display:inline-block}
+#btnSearch:disabled{opacity:1;cursor:progress}
+.mapload{position:absolute;inset:0;z-index:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;border-radius:16px;background:#ffffffd9;color:var(--ink);font-size:14px;text-align:center;animation:fadeIn .2s}
+.mapload[hidden]{display:none}
+.mapload .spin{width:30px;height:30px;color:var(--acc-tx)}
+@media(prefers-color-scheme:dark){.mapload{background:#151518d9}}
 .fcats{display:flex;flex-wrap:wrap;gap:8px}
 .fcats label{position:relative}
 .fcats input{position:absolute;opacity:0;pointer-events:none}
