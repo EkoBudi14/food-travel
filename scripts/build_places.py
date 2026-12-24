@@ -1,15 +1,20 @@
 """
-Bikin data/places-jkt.json dari Overture Maps (gratis, update tiap bulan).
+Bikin data/jkt/ dari Overture Maps (gratis, update tiap bulan).
 
 Pakai:
     pip install duckdb
     python scripts/build_places.py              # rilis Overture terbaru
     python scripts/build_places.py --release 2026-12-16.0
     python scripts/build_places.py --force      # bikin ulang walau rilisnya sama
+    python scripts/build_places.py --from-json data/places-jkt.json   # pecah file lama (tanpa DuckDB)
 
 Otomatis tiap bulan lewat .github/workflows/update-places.yml.
 
-Isi file: tempat makan & minum di kotak DKI Jakarta (sama dengan AREA di index.html).
+Isi: tempat makan & minum di kotak DKI Jakarta (sama dengan AREA di index.html),
+dipecah jadi GRID kotak biar HP cuma unduh wilayah sekitarnya:
+    data/jkt/index.json   {v, area, grid, cats, tiles: {"i-j": jumlah}}
+    data/jkt/i-j.json     {p: [[nama, lat, lng, alamat, kategori], ...]}
+i = kolom dari barat (lng), j = baris dari selatan (lat).
 Data © Overture Maps Foundation (CDLA-Permissive 2.0 / ODbL untuk bagian dari OpenStreetMap).
 """
 import argparse
@@ -17,12 +22,14 @@ import json
 import re
 from pathlib import Path
 
-import duckdb
-
 # [minLng, minLat, maxLng, maxLat]: samakan dengan AREA di index.html
 AREA = [106.66, -6.38, 107.0, -6.07]
+GRID = [6, 6]  # kolom x baris; satu kotak kira-kira 6 x 6 km
 MIN_CONFIDENCE = 0.4
-OUT = Path(__file__).resolve().parent.parent / 'data' / 'places-jkt.json'
+ROOT = Path(__file__).resolve().parent.parent
+OUT_DIR = ROOT / 'data' / 'jkt'
+INDEX = OUT_DIR / 'index.json'
+LEGACY = ROOT / 'data' / 'places-jkt.json'  # format lama (satu file 5 MB), dihapus
 
 # Kategori app (urutannya harus sama dengan CATS di index.html)
 CATS = ['Bakmi/Mie', 'Nasi', 'Sate', 'Bakso', 'Ayam', 'Seafood', 'Kopi', 'Dessert', 'Lainnya']
@@ -77,12 +84,60 @@ def norm(s):
     return re.sub(r'[^a-z0-9]+', ' ', s.lower()).strip()
 
 
+def tile_of(lat, lng):
+    x0, y0, x1, y1 = AREA
+    nx, ny = GRID
+    i = min(nx - 1, max(0, int((lng - x0) / (x1 - x0) * nx)))
+    j = min(ny - 1, max(0, int((lat - y0) / (y1 - y0) * ny)))
+    return f'{i}-{j}'
+
+
+def dump(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+
+
+def write_tiles(rel, out):
+    """Tulis data/jkt/ dari daftar [nama, lat, lng, alamat, kategori]."""
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    tiles = {}
+    for row in out:
+        tiles.setdefault(tile_of(row[1], row[2]), []).append(row)
+    for old in OUT_DIR.glob('*.json'):
+        old.unlink()
+    for key, rows in sorted(tiles.items()):
+        dump(OUT_DIR / f'{key}.json', {'p': rows})
+    dump(INDEX, {'v': rel, 'area': AREA, 'grid': GRID, 'cats': CATS,
+                 'tiles': {k: len(v) for k, v in sorted(tiles.items())}})
+    if LEGACY.exists():
+        LEGACY.unlink()
+    size = sum(f.stat().st_size for f in OUT_DIR.glob('*.json'))
+    biggest = max(f.stat().st_size for f in OUT_DIR.glob('*.json'))
+    print(f'Tulis {len(out)} tempat ke {len(tiles)} wilayah di {OUT_DIR} '
+          f'({size / 1e6:.1f} MB total, terbesar {biggest / 1e3:.0f} KB)')
+
+    # Naikkan versi cache PWA, biar HP yang sudah install ikut dapat data baru
+    sw = ROOT / 'sw.js'
+    src = sw.read_text(encoding='utf-8')
+    m = re.search(r"makan-dekat-v(\d+)", src)
+    if m:
+        new = f'makan-dekat-v{int(m.group(1)) + 1}'
+        sw.write_bytes(src.replace(m.group(0), new, 1).encode('utf-8'))
+        print('Versi cache PWA:', new)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--release', help='misal 2026-12-16.0 (default: terbaru)')
     ap.add_argument('--force', action='store_true', help='tetap bikin ulang walau rilisnya sama')
+    ap.add_argument('--from-json', type=Path, help='pecah file format lama, tanpa unduh Overture')
     args = ap.parse_args()
 
+    if args.from_json:
+        d = json.loads(args.from_json.read_text(encoding='utf-8'))
+        write_tiles(d['v'], d['p'])
+        return
+
+    import duckdb
     con = duckdb.connect()
     con.sql("INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2';")
     rel = args.release
@@ -94,9 +149,9 @@ def main():
     print('Rilis Overture:', rel)
 
     # Sudah pakai rilis ini? Ngga usah ubah apa-apa (biar ngga ada commit kosong)
-    if OUT.exists() and not args.force:
+    if INDEX.exists() and not args.force:
         try:
-            if json.loads(OUT.read_text(encoding='utf-8')).get('v') == rel:
+            if json.loads(INDEX.read_text(encoding='utf-8')).get('v') == rel:
                 print('Data sudah rilis terbaru, ngga ada yang diubah.')
                 return
         except ValueError:
@@ -129,20 +184,7 @@ def main():
         seen.add(key)
         out.append([name, round(lat, 5), round(lng, 5), clean_addr(addr, loc), guess_cat(name, tax)])
 
-    OUT.parent.mkdir(exist_ok=True)
-    data = {'v': rel, 'area': AREA, 'cats': CATS, 'p': out}
-    OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    print(f'Tulis {len(out)} tempat ke {OUT} ({OUT.stat().st_size / 1e6:.1f} MB)')
-
-    # Naikkan versi cache PWA, biar HP yang sudah install ikut dapat data baru
-    sw = OUT.parent.parent / 'sw.js'
-    src = sw.read_text(encoding='utf-8')
-    m = re.search(r"makan-dekat-v(\d+)", src)
-    if m:
-        new = f'makan-dekat-v{int(m.group(1)) + 1}'
-        sw.write_text(src.replace(m.group(0), new, 1), encoding='utf-8')
-        print('Versi cache PWA:', new)
-
+    write_tiles(rel, out)
 
 if __name__ == '__main__':
     main()

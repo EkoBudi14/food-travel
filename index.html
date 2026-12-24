@@ -53,12 +53,16 @@ svg{width:20px;height:20px;flex:none}
 #status.ok{color:var(--ink)}
 #status.ok::before{content:"";width:8px;height:8px;border-radius:50%;background:#22b35e;display:inline-block;margin-right:6px}
 .locate{position:fixed;z-index:500;right:12px;bottom:12px;width:48px;height:48px;border-radius:50%;border:0;background:var(--sheet);color:var(--acc);box-shadow:0 4px 18px #0003;display:grid;place-items:center;transition:transform .45s var(--ease),opacity .2s;will-change:transform}
-.dragging .locate{transition:opacity .2s}
+.dragging .locate,.dragging .rollfab{transition:opacity .2s}
 .locate.on{background:var(--acc);color:#fff}
+/* Bingung makan apa? Ngambang di kiri bawah peta, ikut naik-turun sama sheet */
+.rollfab{position:fixed;z-index:500;left:12px;bottom:12px;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 18px 0 14px;border:0;border-radius:999px;background:var(--sun);color:#17171a;font-size:15px;font-weight:800;box-shadow:0 4px 18px #0003;transition:transform .45s var(--ease),opacity .2s;will-change:transform}
+.rollfab svg{width:22px;height:22px}
+.rollfab:active{scale:.96}
 .me{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 0 #1a73e880;animation:pulse 2s infinite}
 @keyframes pulse{70%{box-shadow:0 0 0 16px #1a73e800}100%{box-shadow:0 0 0 0 #1a73e800}}
 .pin{width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--acc);border:3px solid #fff;box-shadow:0 3px 10px #0004;display:grid;place-items:center}
-.pin b{transform:rotate(45deg);color:#fff;font:800 13px "Plus Jakarta Sans",sans-serif}
+.pin b{transform:rotate(45deg);color:#fff;font:800 13px "Plus Jakarta Sans",sans-serif;line-height:1}
 .pin.hot{background:var(--sun)}
 .pin.want{background:#fff;border-color:var(--acc)}
 .pin.want b{color:var(--acc)}
@@ -72,6 +76,9 @@ svg{width:20px;height:20px;flex:none}
 </div>
 <button class="locate on" id="btnLocate" aria-label="Ikuti lokasi saya" aria-pressed="true">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+</button>
+<button class="rollfab" id="btnRoll" aria-label="Bingung makan apa? Pilih tempat acak">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg>Bingung makan apa?
 </button>
 
 <style>
@@ -111,7 +118,7 @@ svg{width:20px;height:20px;flex:none}
 .ddist b{color:var(--acc)}
 .btn svg{width:18px;height:18px}
 .btn.big{justify-content:center;min-height:52px;font-size:16px;text-decoration:none}
-.dacts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.dacts{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .dacts .btn{flex-direction:column;justify-content:center;gap:4px;min-height:64px;padding:0 8px;font-size:13px}
 .btn.danger{color:var(--acc)}
 .dbody section{display:grid;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
@@ -121,8 +128,6 @@ svg{width:20px;height:20px;flex:none}
 .drate small{color:var(--mut);font-size:12px}
 .pin.sel{transform:rotate(-45deg) scale(1.3)}
 /* Bingung makan apa? */
-.btn.ic{width:44px;padding:0;justify-content:center}
-.btn.ic svg{width:22px;height:22px}
 #btnRoll.spin svg{animation:dice .5s var(--ease) infinite}
 @keyframes dice{to{transform:rotate(360deg)}}
 .roll{position:fixed;z-index:1500;left:50%;top:calc(var(--safeT) + 90px);transform:translate(-50%,-10px) scale(.96);min-width:220px;max-width:88vw;padding:16px 22px;border-radius:20px;background:var(--sheet);color:var(--ink);box-shadow:0 12px 36px #0004;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s,transform .3s var(--ease)}
@@ -142,7 +147,18 @@ svg{width:20px;height:20px;flex:none}
 .item{display:flex;gap:12px;align-items:center;padding:12px;border-radius:16px;cursor:pointer}
 .item:hover,.item:focus-visible{background:var(--card);outline:none}
 .av{flex:none;width:44px;height:44px;border-radius:14px;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:800;font-size:18px}
+.av.e{background:#e4402b1f;font-size:24px;font-weight:400}
 .item:first-child .av{background:var(--sun);color:#17171a}
+.open{color:#1f9d55}
+.shut{color:var(--mut)}
+@media(prefers-color-scheme:dark){.open{color:#3ccf7a}}
+/* Sekitar kamu (data Overture, belum disimpan) */
+.nhead{display:grid;padding:18px 12px 4px;margin-top:6px;border-top:1px solid var(--line)}
+.nhead b{font-size:15px;font-weight:800}
+.nhead small{color:var(--mut);font-size:12px}
+.nitem .av,.nitem .av.e{background:var(--card);color:var(--ink)}
+.nadd{flex:none;width:30px;height:30px;border-radius:50%;background:var(--card);color:var(--acc);display:grid;place-items:center;font-size:20px;font-weight:700;line-height:1}
+.list .by{padding:8px 12px;font-size:11px;color:var(--mut);text-align:right}
 .txt{flex:1;display:grid}
 .txt b{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .txt span,.txt small{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -163,7 +179,8 @@ svg{width:20px;height:20px;flex:none}
 .item:active{transform:scale(.98)}
 @media(min-width:900px){
   .sheet{transform:none!important;transition:none}
-  .locate{transform:none!important;opacity:1!important}
+  .locate,.rollfab{transform:none!important;opacity:1!important}
+  .rollfab{left:420px;bottom:24px}
   #map{left:400px}
   .top{left:412px}
   .sheet{top:0;right:auto;width:400px;height:100%;border-radius:0;box-shadow:1px 0 0 var(--line);padding-top:var(--safeT)}
@@ -179,7 +196,6 @@ svg{width:20px;height:20px;flex:none}
     <h2>Terdekat<span id="count">—</span></h2>
     <div style="display:flex;gap:8px">
       <button class="btn" id="btnInstall">Pasang</button>
-      <button class="btn ic" id="btnRoll" aria-label="Bingung makan apa? Pilih acak" title="Bingung makan apa?"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg></button>
       <button class="btn pri" id="btnAdd">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14"/></svg>Tambah
       </button>
@@ -242,6 +258,23 @@ dialog[open]::backdrop{animation:fadeIn .3s}
 [hidden]{display:none!important}
 .df{display:flex;gap:8px;padding:12px 18px calc(14px + var(--safeB));border-top:1px solid var(--line)}
 .df .btn{flex:1;justify-content:center}
+/* Bagian opsional yang dilipat */
+.more{border:1px solid var(--line);border-radius:16px}
+.more summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;padding:0 14px;cursor:pointer;font-size:14px;font-weight:700}
+.more summary::-webkit-details-marker{display:none}
+.more summary small{flex:1;text-align:right;color:var(--mut);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more summary::after{content:"";flex:none;width:8px;height:8px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-2px);transition:transform .2s}
+.more[open] summary::after{transform:rotate(-135deg) translate(-2px,0)}
+.more summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:16px}
+.mbody{display:grid;gap:12px;padding:2px 14px 14px}
+#fPrice{display:grid;grid-template-columns:repeat(3,1fr)}
+#fPrice .opt{flex-direction:column;justify-content:center;gap:0;min-height:52px;padding:4px;border-radius:14px;line-height:1.2}
+.hrs{display:flex;align-items:center;gap:8px}
+.hrs input{flex:1;padding:0 8px 0 12px}
+.hrs input::-webkit-calendar-picker-indicator{margin:0;padding:0}
+.hrs input:disabled{opacity:.4}
+.hrs .opt{flex:none;min-height:48px}
+.btn.del{justify-content:center;background:none;color:var(--acc);border:1px solid var(--line)}
 </style>
 <dialog id="fdlg" aria-labelledby="fdlgTitle">
   <div class="dlg">
@@ -282,28 +315,44 @@ dialog[open]::backdrop{animation:fadeIn .3s}
       <p id="coord">Cari, ketuk peta, atau geser pin buat titik pas.</p>
       <label class="f">Nama tempat<input id="fName" required placeholder="Bakmi GM"></label>
       <label class="f">Catatan / menu andalan<input id="fNote" placeholder="Bakmi ayam, pangsit goreng"></label>
-      <div class="f">Status
-        <div class="opts" id="fStatus">
-          <button type="button" class="opt" data-v="want" aria-pressed="false">Mau coba</button>
-          <button type="button" class="opt" data-v="been" aria-pressed="false">Udah pernah</button>
-        </div>
-      </div>
-      <div class="f" id="rateRow" hidden>Rating
-        <div class="stars" id="fRating" role="group" aria-label="Rating"></div>
-      </div>
-      <div class="f">Harga per orang
-        <div class="opts" id="fPrice">
-          <button type="button" class="opt" data-v="1" aria-pressed="false">Rp <small>&lt; 25rb</small></button>
-          <button type="button" class="opt" data-v="2" aria-pressed="false">Rp Rp <small>25–75rb</small></button>
-          <button type="button" class="opt" data-v="3" aria-pressed="false">Rp Rp Rp <small>&gt; 75rb</small></button>
-        </div>
-      </div>
       <div class="f">Kategori<div class="fcats" id="fCats"></div>
         <div class="srow" id="newCatRow" hidden>
           <input id="fNewCat" maxlength="24" placeholder="Nama kategori, misal Martabak" autocomplete="off" enterkeyhint="done" aria-label="Nama kategori baru">
           <button type="button" class="btn pri" id="btnNewCatOk">Tambah</button>
         </div>
       </div>
+      <!-- Sisanya opsional: dilipat biar form pendek -->
+      <details class="more" id="fMore">
+        <summary><span>Status, harga, jam buka</span><small id="fMoreSum">Opsional</small></summary>
+        <div class="mbody">
+          <div class="f">Status
+            <div class="opts" id="fStatus">
+              <button type="button" class="opt" data-v="want" aria-pressed="false">Mau coba</button>
+              <button type="button" class="opt" data-v="been" aria-pressed="false">Udah pernah</button>
+            </div>
+          </div>
+          <div class="f" id="rateRow" hidden>Rating
+            <div class="stars" id="fRating" role="group" aria-label="Rating"></div>
+          </div>
+          <div class="f">Harga per orang
+            <div class="opts" id="fPrice">
+              <button type="button" class="opt" data-v="1" aria-pressed="false">Murah <small>&lt; 25rb</small></button>
+              <button type="button" class="opt" data-v="2" aria-pressed="false">Sedang <small>25–75rb</small></button>
+              <button type="button" class="opt" data-v="3" aria-pressed="false">Mahal <small>&gt; 75rb</small></button>
+            </div>
+          </div>
+          <div class="f">Jam buka
+            <div class="hrs">
+              <input type="time" id="fOpen" aria-label="Jam buka">
+              <span aria-hidden="true">–</span>
+              <input type="time" id="fClose" aria-label="Jam tutup">
+              <button type="button" class="opt" id="f24" aria-pressed="false">24 jam</button>
+            </div>
+          </div>
+          <label class="f">Direkomen oleh<input id="fBy" maxlength="40" placeholder="Nama kamu" autocomplete="nickname"></label>
+        </div>
+      </details>
+      <button type="button" class="btn del" id="btnDel" hidden></button>
     </div>
     <div class="df">
       <button type="button" class="btn" id="btnCancel">Batal</button>
@@ -326,24 +375,51 @@ const CATS = ['Bakmi/Mie', 'Nasi', 'Sate', 'Bakso', 'Ayam', 'Seafood', 'Kopi', '
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initial = s => esc((s || '?').trim().charAt(0).toUpperCase());
+const normText = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+// Ikon kategori di avatar & pin. Kategori buatan sendiri = huruf depan nama.
+const CAT_ICON = { 'Bakmi/Mie': '🍜', 'Nasi': '🍚', 'Sate': '🍢', 'Bakso': '🥣', 'Ayam': '🍗', 'Seafood': '🦐', 'Kopi': '☕', 'Dessert': '🍰', 'Lainnya': '🍽️' };
+const mark = p => CAT_ICON[p.cat] || initial(p.name);
+const avHtml = p => CAT_ICON[p.cat] ? `<div class="av e">${CAT_ICON[p.cat]}</div>` : `<div class="av">${initial(p.name)}</div>`;
+// Catatan yang isinya cuma ngulang kategori (misal "Bakmi" di kategori Bakmi/Mie) ngga usah ditampilin
+const sameAsCat = (note, cat) => {
+  const n = normText(note), c = normText(cat);
+  return !n || (!!c && (c.includes(n) || n.includes(c)));
+};
+const PRICES = ['', 'Murah', 'Sedang', 'Mahal'];
+
+// Jam buka: '' (ngga tahu) | '24j' | 'HH:MM-HH:MM' (boleh lewat tengah malam, misal 17:00-02:00)
+const fmtT = t => t.replace(':', '.');
+function openState(p, now = new Date()) {
+  const h = p.hours || '';
+  if (h === '24j') return { open: true, short: 'Buka 24 jam', range: 'Buka 24 jam' };
+  const m = h.match(/^(\d\d):(\d\d)-(\d\d):(\d\d)$/);
+  if (!m) return null;
+  const a = +m[1] * 60 + +m[2], b = +m[3] * 60 + +m[4], cur = now.getHours() * 60 + now.getMinutes();
+  const range = `${fmtT(h.slice(0, 5))}–${fmtT(h.slice(6))}`;
+  if (a === b) return { open: true, short: 'Buka 24 jam', range: 'Buka 24 jam' };
+  const open = a < b ? cur >= a && cur < b : cur >= a || cur < b;
+  return { open, range, short: open ? `Buka · tutup ${fmtT(h.slice(6))}` : `Tutup · buka ${fmtT(h.slice(0, 5))}` };
+}
 
 let places = [];
 try { places = JSON.parse(localStorage.getItem(KEY)) || []; } catch { places = []; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(places)); } catch {} };
 
-let radius = 5, catFilter = '', statFilter = '', sortBy = 'dist', query = '';
+let radius = 5, catFilter = '', statFilter = '', sortBy = 'dist', openOnly = false, query = '';
 try {
   radius = +(localStorage.getItem(KEY + ':r') ?? 5);
   catFilter = localStorage.getItem(KEY + ':c') || '';
   statFilter = localStorage.getItem(KEY + ':s') || '';
   sortBy = localStorage.getItem(KEY + ':o') || 'dist';
+  openOnly = localStorage.getItem(KEY + ':b') === '1';
 } catch {}
 let follow = true;
 
 let me = null, acc = 0;
 // Mode gelap: tile OSM yang sama dibalik warnanya pakai CSS (gratis, tanpa key, tetap jalan offline)
 const tiles = () => L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', keepBuffer: 4, updateWhenZooming: false });
-const pinIcon = (name, hot, want, sel) => L.divIcon({ className: '', html: `<div class="pin${hot ? ' hot' : want ? ' want' : ''}${sel ? ' sel' : ''}"><b>${initial(name)}</b></div>`, iconSize: [34, 34], iconAnchor: [17, 41], popupAnchor: [0, -38] });
+// m = isi pin (ikon kategori atau huruf, sudah aman dari HTML)
+const pinIcon = (m, hot, want, sel) => L.divIcon({ className: '', html: `<div class="pin${hot ? ' hot' : want ? ' want' : ''}${sel ? ' sel' : ''}"><b>${m}</b></div>`, iconSize: [34, 34], iconAnchor: [17, 41], popupAnchor: [0, -38] });
 
 // zoomSnap 0 = pinch zoom halus tanpa loncat ke level bulat
 const map = L.map('map', { zoomControl: false, zoomSnap: 0, zoomDelta: .5, wheelPxPerZoomLevel: 90, inertiaDeceleration: 2200, easeLinearity: .15 }).setView(JKT, 12);
@@ -388,6 +464,7 @@ function saveFilters() {
     localStorage.setItem(KEY + ':c', catFilter);
     localStorage.setItem(KEY + ':s', statFilter);
     localStorage.setItem(KEY + ':o', sortBy);
+    localStorage.setItem(KEY + ':b', openOnly ? '1' : '');
   } catch {}
 }
 
@@ -398,7 +475,8 @@ function filteredRows() {
   let rows = places
     .filter(statOk)
     .filter(p => !catFilter || p.cat === catFilter)
-    .filter(p => !qq || [p.name, p.note, p.addr, p.cat].join(' ').toLowerCase().includes(qq))
+    .filter(p => !openOnly || openState(p)?.open)
+    .filter(p => !qq || [p.name, p.note, p.addr, p.cat, p.added_by].join(' ').toLowerCase().includes(qq))
     .map(p => ({ ...p, d: me ? distKm(me, p) : null }));
   if (me && radius) rows = rows.filter(p => p.d <= radius);
   const byDist = (a, b) => (a.d ?? 0) - (b.d ?? 0);
@@ -412,6 +490,7 @@ function filteredRows() {
 function drawFbar() {
   const active = [];
   if (statFilter) active.push(['s', STATS.find(x => x[0] === statFilter)[1]]);
+  if (openOnly) active.push(['b', 'Lagi buka']);
   if (catFilter) active.push(['c', catFilter]);
   if (sortBy !== 'dist') active.push(['o', SORTS.find(x => x[0] === sortBy)[1]]);
   $('fbar').innerHTML =
@@ -424,6 +503,7 @@ $('fbar').addEventListener('click', e => {
   const b = e.target.closest('[data-clear]');
   if (!b) return;
   if (b.dataset.clear === 's') statFilter = '';
+  if (b.dataset.clear === 'b') openOnly = false;
   if (b.dataset.clear === 'c') catFilter = '';
   if (b.dataset.clear === 'o') sortBy = 'dist';
   saveFilters(); render();
@@ -439,6 +519,7 @@ function drawFilterPanel() {
   $('fBody').innerHTML =
     sec('Urutkan', 'o', SORTS, sortBy)
     + sec('Status', 's', STATS, statFilter)
+    + sec('Jam buka', 'b', [['', 'Semua'], ['1', 'Lagi buka']], openOnly ? '1' : '')
     + sec('Jarak', 'r', RADII.map(([v, t]) => [v, v ? '≤ ' + t : 'Semua jarak']), radius)
     + (cats.length ? sec('Kategori', 'c', [['', 'Semua'], ...cats.map(c => [c, c])], catFilter) : '')
     + (!me ? '<p class="fnote">Nyalakan lokasi biar bisa urut & saring berdasarkan jarak.</p>' : '');
@@ -452,26 +533,27 @@ $('fBody').addEventListener('click', e => {
   const v = b.dataset.v;
   if (b.dataset.k === 'o') sortBy = v;
   if (b.dataset.k === 's') statFilter = v;
+  if (b.dataset.k === 'b') openOnly = v === '1';
   if (b.dataset.k === 'r') radius = +v;
   if (b.dataset.k === 'c') catFilter = v;
   saveFilters(); drawFilterPanel(); render();
 });
 $('fReset').addEventListener('click', () => {
-  statFilter = ''; catFilter = ''; radius = 5; sortBy = 'dist';
+  statFilter = ''; catFilter = ''; radius = 5; sortBy = 'dist'; openOnly = false;
   saveFilters(); drawFilterPanel(); render();
 });
 $('fDone').addEventListener('click', () => fdlg.close());
 $('fX').addEventListener('click', () => fdlg.close());
 fdlg.addEventListener('click', e => { if (e.target === fdlg) fdlg.close(); }); // ketuk di luar panel
 
-const priceTxt = n => n ? Array(n).fill('Rp').join(' ') : '';
-// Baris kecil di bawah nama: Mau coba / ★4 · Rp Rp · Kategori
+// Baris kecil di bawah nama: Mau coba / ★4 · Buka · Murah · Kategori
 const metaHtml = p => {
-  const bits = [];
+  const bits = [], o = openState(p);
   if (p.status === 'want') bits.push('<span class="badge">Mau coba</span>');
   else if (p.rating) bits.push(`<span class="rate">★ ${p.rating}</span>`);
   else if (p.status === 'been') bits.push('<span>Udah pernah</span>');
-  if (p.price) bits.push(`<span>${priceTxt(p.price)}</span>`);
+  if (o) bits.push(o.open ? '<span class="open">Buka</span>' : '<span class="shut">Tutup</span>');
+  if (p.price) bits.push(`<span>${PRICES[p.price]}</span>`);
   if (p.cat) bits.push(`<span class="cat">${esc(p.cat)}</span>`);
   return bits.length ? `<div class="meta">${bits.join('')}</div>` : '';
 };
@@ -496,7 +578,7 @@ function render() {
     : rows;
   pins.forEach((p, i) => {
     const sel = p.id === detailId;
-    const m = L.marker([p.lat, p.lng], { icon: pinIcon(p.name, me && i === 0, p.status === 'want', sel), zIndexOffset: sel ? 900 : 0, title: p.name })
+    const m = L.marker([p.lat, p.lng], { icon: pinIcon(mark(p), me && i === 0, p.status === 'want', sel), zIndexOffset: sel ? 900 : 0, title: p.name })
       .on('click', () => openDetail(p.id))
       .addTo(placeLayer);
     markers.set(p.id, m);
@@ -506,28 +588,74 @@ function render() {
     ? `${rows.length} tempat${radius ? ' dalam ' + radius + ' km' : ''}`
     : `${places.length} tempat tersimpan`;
 
-  $('list').innerHTML = rows.length ? rows.map(p => `
+  // 3 baris: nama, info singkat, lalu catatan (atau alamat kalau catatannya cuma ngulang kategori)
+  $('list').innerHTML = (rows.length ? rows.map(p => {
+    const sub = sameAsCat(p.note, p.cat) ? p.addr : p.note;
+    return `
     <li class="item" tabindex="0" data-id="${esc(p.id)}">
-      <div class="av">${initial(p.name)}</div>
+      ${avHtml(p)}
       <div class="txt">
         <b>${esc(p.name)}</b>
-        ${p.note ? `<span>${esc(p.note)}</span>` : ''}
         ${metaHtml(p)}
-        ${p.addr ? `<small>${esc(p.addr)}</small>` : ''}
+        ${sub ? `<small>${esc(sub)}</small>` : ''}
       </div>
       ${p.d != null ? `<span class="dist">${fmt(p.d)}</span>` : ''}
-    </li>`).join('')
+    </li>`;
+  }).join('')
     : `<li class="empty">${places.length
         ? `<b>Ngga ada yang cocok</b>${query ? 'Coba kata lain, atau ubah filter.' : 'Coba perbesar jarak atau ubah filter.'}`
-        : `<b>Belum ada tempat</b>Tekan Tambah buat simpan rekomendasi pertama.`}</li>`;
+        : `<b>Belum ada tempat</b>Tekan Tambah, atau simpan dari tempat di sekitarmu.`}</li>`)
+    + nearHtml(rows);
   if (detailId) drawDetail();
   if (focusId) tryFocus();
 }
 
 $('list').addEventListener('click', e => {
   const li = e.target.closest('[data-id]');
-  if (li) openDetail(li.dataset.id);
+  if (li) { openDetail(li.dataset.id); return; }
+  const n = e.target.closest('[data-near]');
+  if (n && nearList[+n.dataset.near]) openForm(null, nearList[+n.dataset.near]);
 });
+
+// ===== Sekitar kamu =====
+// Daftar masih sepi? Tampilkan tempat makan terdekat dari data Overture yang belum disimpan.
+const SEPI = 5, NEAR_MAX = 6;
+let nearList = [];
+function nearHtml(rows) {
+  nearList = [];
+  if (!me || query || rows.length >= SEPI) return '';
+  const km = radius || 3;
+  loadNear(me, km).then(n => { if (n) render(); }); // n = ada wilayah baru diunduh
+  const dLat = km / 111, cand = [];
+  for (const o of ovt) {
+    if (Math.abs(o.lat - me.lat) > dLat || Math.abs(o.lng - me.lng) > dLat) continue;
+    if (catFilter && o.cat !== catFilter) continue;
+    const d = distKm(me, o);
+    if (d <= km) cand.push([d, o]);
+  }
+  cand.sort((a, b) => a[0] - b[0]);
+  // Lewati yang sudah ada di daftar (nama mirip, jarak < 150 m)
+  const saved = places.map(p => [normText(p.name), p]);
+  for (const [d, o] of cand) {
+    const n = o.n.trim();
+    if (saved.some(([sn, p]) => (sn.includes(n) || n.includes(sn)) && distKm(p, o) < .15)) continue;
+    nearList.push({ ...o, d });
+    if (nearList.length >= NEAR_MAX) break;
+  }
+  if (!nearList.length) return '';
+  return `<li class="nhead"><b>Sekitar kamu</b><small>Belum kamu simpan · ketuk buat simpan</small></li>`
+    + nearList.map((o, i) => `
+    <li class="item nitem" tabindex="0" data-near="${i}">
+      ${avHtml(o)}
+      <div class="txt">
+        <b>${esc(o.name)}</b>
+        ${o.addr ? `<small>${esc(o.addr)}</small>` : ''}
+      </div>
+      <span class="dist">${fmt(o.d)}</span>
+      <span class="nadd" aria-hidden="true">+</span>
+    </li>`).join('')
+    + '<li class="by">Data © Overture Maps</li>';
+}
 
 // ===== Halaman detail tempat (di dalam sheet) =====
 let detailId = null, detailKey = '', randomPick = false;
@@ -564,9 +692,9 @@ function closeDetail() {
 function drawDetail() {
   const p = places.find(x => x.id === detailId);
   if (!p) { closeDetail(); return; }
-  const d = me ? distKm(me, p) : null;
+  const d = me ? distKm(me, p) : null, o = openState(p);
   // GPS update tiap detik: gambar ulang cuma kalau ada yang berubah
-  const key = JSON.stringify([p, d != null ? fmt(d) : '', randomPick]);
+  const key = JSON.stringify([p, d != null ? fmt(d) : '', randomPick, o]);
   if (key === detailKey) return;
   detailKey = key;
   const stars = [1, 2, 3, 4, 5].map(v =>
@@ -574,7 +702,7 @@ function drawDetail() {
   $('detail').innerHTML = `
     <div class="dhd" id="dHead">
       <button type="button" class="ib back" data-act="back" aria-label="Kembali ke daftar">${ICON_BACK}</button>
-      <div class="av">${initial(p.name)}</div>
+      ${avHtml(p)}
       <div class="dtt">
         <h2>${esc(p.name)}</h2>
         ${metaHtml(p)}
@@ -582,12 +710,11 @@ function drawDetail() {
     </div>
     <div class="dbody">
       ${randomPick ? `<div class="dpick"><span>Pilihan acak buat kamu</span><button type="button" class="btn" data-act="reroll">${ICON_DICE}Acak lagi</button></div>` : ''}
-      ${d != null ? `<p class="ddist"><b>${fmt(d)}</b> dari posisimu</p>` : ''}
+      ${d != null || o ? `<p class="ddist">${d != null ? `<b>${fmt(d)}</b> dari posisimu` : ''}${d != null && o ? ' · ' : ''}${o ? `<span class="${o.open ? 'open' : 'shut'}">${o.short}</span>` : ''}</p>` : ''}
       <a class="btn pri big" href="${routeUrl(p)}" target="_blank" rel="noopener">${ICON_ROUTE}Rute ke sini</a>
       <div class="dacts">
         <button type="button" class="btn" data-act="share">${ICON_SHARE}Bagikan</button>
         <button type="button" class="btn" data-act="edit">${ICON_EDIT}Edit</button>
-        <button type="button" class="btn danger" data-act="del">${ICON_DEL}Hapus</button>
       </div>
       <section>
         <h4>Status</h4>
@@ -601,16 +728,20 @@ function drawDetail() {
         </div>
       </section>
       ${p.note ? `<section><h4>Catatan</h4><p>${esc(p.note)}</p></section>` : ''}
+      ${o ? `<section><h4>Jam buka</h4><p>${o.range}</p></section>` : ''}
       ${p.addr ? `<section><h4>Alamat</h4><p>${esc(p.addr)}</p></section>` : ''}
+      ${p.added_by ? `<section><h4>Direkomen oleh</h4><p>${esc(p.added_by)}</p></section>` : ''}
     </div>`;
 }
 
 // ===== Bingung makan apa? =====
 // Ambil dari tempat yang lolos filter. "Mau coba" 3x lebih mungkin, rating 4+ 2x.
-// Yang barusan keluar ngga langsung keluar lagi.
+// Yang lagi tutup dilewati (kalau masih ada pilihan lain). Yang barusan keluar ngga langsung keluar lagi.
 let lastPick = null, rolling = false;
 function pickRandom() {
-  const rows = filteredRows();
+  const all = filteredRows();
+  const notShut = all.filter(p => openState(p)?.open !== false);
+  const rows = notShut.length ? notShut : all;
   if (!rows.length) return null;
   const pool = rows.length > 1 ? rows.filter(p => p.id !== lastPick) : rows;
   const w = p => p.status === 'want' ? 3 : (p.rating || 0) >= 4 ? 2 : 1;
@@ -648,11 +779,11 @@ $('btnRoll').addEventListener('click', roll);
 
 // Ubah satu tempat langsung dari detail (status/rating), simpan + sinkron
 function patchPlace(id, patch) {
-  let saved = null;
-  places = places.map(x => x.id === id ? (saved = { ...x, ...patch }) : x);
-  if (!saved) return;
+  let found = false;
+  places = places.map(x => x.id === id ? (found = true, { ...x, ...patch }) : x);
+  if (!found) return;
   save(); render();
-  remoteUpsert([saved]);
+  queue(id, { keys: Object.keys(patch) });
 }
 
 $('detail').addEventListener('click', e => {
@@ -663,7 +794,6 @@ $('detail').addEventListener('click', e => {
   if (act === 'reroll') { roll(); return; }
   if (act === 'share') { sharePlace(p); return; }
   if (act === 'edit') { openForm(p); return; }
-  if (act === 'del') { closeDetail(); delPlace(p); return; }
   const st = e.target.closest('[data-st]')?.dataset.st;
   if (st) {
     const status = p.status === st ? '' : st;
@@ -719,7 +849,7 @@ function focusMissing() {
 $('list').addEventListener('keydown',e => { if (e.key === 'Enter') e.target.click(); });
 
 // Bottom sheet ala Google Maps: tarik naik-turun, lepas -> meluncur ke titik terdekat
-const sheet = $('sheet'), list = $('list'), btnLoc = $('btnLocate');
+const sheet = $('sheet'), list = $('list'), btnLoc = $('btnLocate'), fabs = [btnLoc, $('btnRoll')];
 const mobile = matchMedia('(max-width:899px)');
 const PEEK = 0, MID = 1, FULL = 2;
 let snap = MID, sheetY = 0, drag = null, dragged = false;
@@ -738,9 +868,12 @@ function placeSheet(y) {
   sheetY = y;
   const H = sheet.offsetHeight, vis = H - y, mid = snapVis()[MID];
   sheet.style.transform = `translateY(${y}px)`;
-  btnLoc.style.transform = `translateY(${-Math.min(vis, mid)}px)`;
-  btnLoc.style.opacity = vis > mid + 40 ? 0 : 1;
-  btnLoc.style.pointerEvents = vis > mid + 40 ? 'none' : '';
+  // Tombol di atas peta ikut naik, hilang kalau sheet ditarik penuh
+  fabs.forEach(b => {
+    b.style.transform = `translateY(${-Math.min(vis, mid)}px)`;
+    b.style.opacity = vis > mid + 40 ? 0 : 1;
+    b.style.pointerEvents = vis > mid + 40 ? 'none' : '';
+  });
 }
 
 function setSnap(i) {
@@ -825,7 +958,10 @@ $('handle').addEventListener('click', () => setSnap(snap === FULL ? MID : FULL))
 
 function layoutSheet() {
   if (mobile.matches) setSnap(snap);
-  else { sheet.style.transform = btnLoc.style.transform = btnLoc.style.opacity = btnLoc.style.pointerEvents = ''; list.style.overflowY = ''; }
+  else {
+    sheet.style.transform = list.style.overflowY = '';
+    fabs.forEach(b => { b.style.transform = b.style.opacity = b.style.pointerEvents = ''; });
+  }
 }
 mobile.addEventListener('change', layoutSheet);
 addEventListener('resize', () => { document.body.classList.add('dragging'); layoutSheet(); requestAnimationFrame(() => document.body.classList.remove('dragging')); });
@@ -866,9 +1002,22 @@ function onPos(pos) {
   } else {
     meMarker.setLatLng(me); meCircle.setLatLng(me).setRadius(acc);
   }
-  if (!centered) { map.setView(me, 16); centered = true; }
+  if (!centered) { centered = true; fitNearest(); }
   else if (follow) map.panTo(me, { animate: true, duration: .5 });
   render();
+}
+
+// Pertama dapat lokasi: zoom biar kamu + 5 tempat terdekat kelihatan di atas sheet
+function fitNearest() {
+  const near = places.map(p => [distKm(me, p), p])
+    .filter(([d]) => !radius || d <= radius)
+    .sort((a, b) => a[0] - b[0]).slice(0, 5);
+  if (!near.length) { map.setView(me, 15); return; }
+  const bottom = mobile.matches ? sheet.offsetHeight - yFor(snap) : 0;
+  map.fitBounds(L.latLngBounds([me, ...near.map(([, p]) => [p.lat, p.lng])]),
+    // Atas: bar judul + tinggi pin. Bawah: sheet + tombol di atas peta.
+    { paddingTopLeft: [40, 120], paddingBottomRight: [70, bottom + 80], maxZoom: 16, animate: false });
+  setFollow(false); // biar ngga langsung ditarik balik ke posisimu
 }
 
 function startWatch() {
@@ -896,10 +1045,14 @@ startWatch();
 const dlg = $('dlg');
 let pickMap = null, pickMarker = null, picked = null;
 
+// Isi pin di peta form: ikon kategori yang dipilih, atau huruf depan nama
+const formMark = () => mark({ name: $('fName').value || '+', cat: formCat() });
+const refreshPin = () => { if (pickMarker) pickMarker.setIcon(pinIcon(formMark())); };
+
 function setPick(latlng) {
   picked = { lat: +(+latlng.lat).toFixed(6), lng: +(+latlng.lng).toFixed(6) };
   if (!pickMarker) {
-    pickMarker = L.marker(picked, { draggable: true, icon: pinIcon($('fName').value || '+') }).addTo(pickMap);
+    pickMarker = L.marker(picked, { draggable: true, icon: pinIcon(formMark()) }).addTo(pickMap);
     pickMarker.on('dragend', () => setPick(pickMarker.getLatLng()));
   } else pickMarker.setLatLng(picked);
   pickMap.flyTo(picked, Math.max(pickMap.getZoom(), 17), { duration: .4 });
@@ -908,14 +1061,27 @@ function setPick(latlng) {
 
 let editingId = null;
 
-// Status / rating / harga di form. Tap pilihan yang sama lagi = batal.
-let fStatus = '', fRating = 0, fPrice = 0;
+// Status / rating / harga / jam buka di form. Tap pilihan yang sama lagi = batal.
+let fStatus = '', fRating = 0, fPrice = 0, f24 = false;
+const formHours = () => f24 ? '24j'
+  : ($('fOpen').value && $('fClose').value ? `${$('fOpen').value}-${$('fClose').value}` : '');
 function drawFormMeta() {
   document.querySelectorAll('#fStatus .opt').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === fStatus));
   document.querySelectorAll('#fPrice .opt').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === fPrice));
   $('rateRow').hidden = fStatus !== 'been';
   $('fRating').innerHTML = [1, 2, 3, 4, 5].map(v =>
     `<button type="button" class="star${v <= fRating ? ' on' : ''}" data-v="${v}" aria-label="${v} bintang" aria-pressed="${v === fRating}">★</button>`).join('');
+  $('f24').setAttribute('aria-pressed', f24);
+  $('fOpen').disabled = $('fClose').disabled = f24;
+  // Ringkasan di judul bagian yang dilipat
+  const o = openState({ hours: formHours() });
+  const sum = [
+    fStatus === 'want' ? 'Mau coba' : fRating ? `★ ${fRating}` : fStatus === 'been' ? 'Udah pernah' : '',
+    PRICES[fPrice],
+    o ? o.range : '',
+    $('fBy').value.trim() ? 'oleh ' + $('fBy').value.trim() : ''
+  ].filter(Boolean).join(' · ');
+  $('fMoreSum').textContent = sum || 'Opsional';
 }
 $('fStatus').addEventListener('click', e => {
   const b = e.target.closest('[data-v]'); if (!b) return;
@@ -932,6 +1098,8 @@ $('fPrice').addEventListener('click', e => {
   fPrice = fPrice === +b.dataset.v ? 0 : +b.dataset.v;
   drawFormMeta();
 });
+$('f24').addEventListener('click', () => { f24 = !f24; drawFormMeta(); });
+['fOpen', 'fClose', 'fBy'].forEach(id => $(id).addEventListener('input', drawFormMeta));
 
 // Kategori di form: bawaan + buatan sendiri + yang baru diketik di form ini
 let formExtra = [];
@@ -939,6 +1107,7 @@ function drawFormCats(sel) {
   $('fCats').innerHTML = allCats(formExtra).map(c =>
     `<label><input type="radio" name="cat" value="${esc(c)}"${c === sel ? ' checked' : ''}><span>${esc(c)}</span></label>`
   ).join('') + '<button type="button" class="newcat" id="btnNewCat">+ Baru</button>';
+  refreshPin();
 }
 const formCat = () => (document.querySelector('#fCats input:checked') || {}).value || '';
 
@@ -959,41 +1128,59 @@ function addNewCat() {
 }
 
 $('fCats').addEventListener('click', e => { if (e.target.closest('#btnNewCat')) showNewCat(true); });
+$('fCats').addEventListener('change', refreshPin);
 $('btnNewCatOk').addEventListener('click', addNewCat);
 $('fNewCat').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); addNewCat(); }
   else if (e.key === 'Escape') { e.preventDefault(); showNewCat(false); }
 });
 
-function openForm(p) {
+// Nama perekomen diingat di HP ini, jadi ngga usah ngetik ulang
+const BY_KEY = KEY + ':by';
+const myName = () => { try { return localStorage.getItem(BY_KEY) || ''; } catch { return ''; } };
+
+// p = tempat yang diedit. pre = isian awal tempat baru (dari "Sekitar kamu").
+function openForm(p, pre) {
   $('form').reset(); picked = null; suggs = []; drawSugg();
   editingId = p ? p.id : null;
   $('dlgTitle').textContent = p ? 'Edit tempat' : 'Tambah tempat';
   $('coord').textContent = 'Cari, ketuk peta, atau geser pin buat titik pas.';
-  if (p) {
-    $('fName').value = p.name;
-    $('fNote').value = p.note || '';
-    $('fAddr').value = p.addr || '';
+  const src = p || pre;
+  if (src) {
+    $('fName').value = src.name;
+    $('fNote').value = src.note || '';
+    $('fAddr').value = src.addr || '';
   }
-  loadOvt();
+  $('fBy').value = p ? p.added_by || '' : myName();
   fStatus = p?.status || ''; fRating = p?.rating || 0; fPrice = p?.price || 0;
+  const h = p?.hours || '';
+  f24 = h === '24j';
+  $('fOpen').value = h.length === 11 ? h.slice(0, 5) : '';
+  $('fClose').value = h.length === 11 ? h.slice(6) : '';
   drawFormMeta();
+  // Buka bagian opsional kalau sudah ada isinya
+  $('fMore').open = !!(p && (p.status || p.price || p.hours));
+  $('btnDel').hidden = !p;
+  if (p) $('btnDel').innerHTML = `${ICON_DEL}Hapus tempat ini`;
   formExtra = [];
-  drawFormCats(p ? p.cat : '');
+  drawFormCats(src ? src.cat : '');
   showNewCat(false);
   dlg.showModal();
-  const center = p ? [p.lat, p.lng] : (me || JKT), z = p || me ? 17 : 12;
+  const center = src ? [src.lat, src.lng] : (me || JKT), z = src || me ? 17 : 12;
+  loadNear(Array.isArray(center) ? { lat: center[0], lng: center[1] } : center, 3);
   if (!pickMap) {
     pickMap = L.map('pickMap', { zoomControl: false }).setView(center, z);
     tiles().addTo(pickMap);
     pickMap.on('click', e => setPick(e.latlng));
+    // Peta digeser ke daerah lain: siapkan data tempat di sana buat saran
+    pickMap.on('moveend', () => loadNear(pickMap.getCenter(), 2));
   } else {
     if (pickMarker) { pickMarker.remove(); pickMarker = null; }
     pickMap.setView(center, z);
   }
   setTimeout(() => {
     pickMap.invalidateSize();
-    if (p) setPick({ lat: p.lat, lng: p.lng });
+    if (src) setPick({ lat: src.lat, lng: src.lng });
   }, 60);
 }
 $('btnAdd').addEventListener('click', () => openForm());
@@ -1002,6 +1189,15 @@ const close = () => dlg.close();
 $('btnCancel').addEventListener('click', close);
 $('btnX').addEventListener('click', close);
 
+// Hapus dari form Edit (bisa dibatalkan lewat toast)
+$('btnDel').addEventListener('click', () => {
+  const p = places.find(x => x.id === editingId);
+  close();
+  if (!p) return;
+  if (detailId === p.id) closeDetail();
+  delPlace(p);
+});
+
 $('btnHere').addEventListener('click', async () => {
   if (me) { setPick(me); return; }
   $('coord').textContent = 'Ambil lokasi…';
@@ -1009,9 +1205,7 @@ $('btnHere').addEventListener('click', async () => {
   catch (err) { $('coord').textContent = locMsg(err); }
 });
 
-$('fName').addEventListener('input', () => {
-  if (pickMarker) pickMarker.setIcon(pinIcon($('fName').value || '+'));
-});
+$('fName').addEventListener('input', refreshPin);
 
 // Google Places (kalau ada API key), fallback ke Photon / Nominatim
 const GEOKEY = (window.APP_CONFIG || {}).geoapifyKey || '';
@@ -1093,28 +1287,65 @@ async function geoapifyLoose(path, q, signal) {
 const looseMsg = (q, res) => res.loose ? `"${q}" ngga ada persis. Ini hasil "${res.loose}" di Jakarta.` : null;
 
 // Data tempat makan Jakarta dari Overture Maps: file statis, dicari langsung di HP.
-// Bikin ulang pakai scripts/build_places.py.
-const normText = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-let ovt = null, ovtLoad = null;
+// Dipecah per wilayah (kotak-kotak, lihat data/jkt/index.json). Yang diunduh cuma wilayah sekitar;
+// semua wilayah baru diunduh kalau tekan tombol Cari. Bikin ulang pakai scripts/build_places.py.
+const ovt = [];               // tempat dari wilayah yang sudah diunduh
+const ovtTiles = new Map();   // 'i-j' -> Promise (true = baru diunduh)
+const ovtFail = new Map();    // 'i-j' -> waktu gagal (jangan dicoba tiap detik)
+let ovtIdx = null;
 
-function loadOvt() {
-  if (!ovtLoad) {
-    ovtLoad = fetch('data/places-jkt.json')
+function ovtIndex() {
+  if (!ovtIdx) {
+    ovtIdx = fetch('data/jkt/index.json')
+      .then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
+      .catch(err => { console.warn('Data Overture gagal dimuat', err); setTimeout(() => { ovtIdx = null; }, 30000); return null; });
+  }
+  return ovtIdx;
+}
+
+function loadTile(idx, key) {
+  if (!ovtTiles.has(key)) {
+    if (Date.now() - (ovtFail.get(key) || 0) < 30000) return Promise.resolve(false);
+    ovtTiles.set(key, fetch(`data/jkt/${key}.json?v=${encodeURIComponent(idx.v)}`)
       .then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
       .then(d => {
-        ovt = d.p.map(([name, lat, lng, addr, cat]) => ({ name, lat, lng, addr, cat: cat >= 0 ? d.cats[cat] : '', n: ' ' + normText(name), a: normText(addr) }));
-        return ovt;
+        for (const [name, lat, lng, addr, cat] of d.p)
+          ovt.push({ name, lat, lng, addr, cat: cat >= 0 ? idx.cats[cat] : '', n: ' ' + normText(name), a: normText(addr) });
+        return true;
       })
-      .catch(err => { console.warn('Data Overture gagal dimuat', err); ovtLoad = null; return null; });
+      .catch(err => { console.warn('Data wilayah gagal dimuat', key, err); ovtTiles.delete(key); ovtFail.set(key, Date.now()); return false; }));
+    return ovtTiles.get(key);
   }
-  return ovtLoad;
+  return ovtTiles.get(key).then(() => false);
+}
+
+// Unduh wilayah dalam radius km dari titik c. Hasil: berapa wilayah yang baru diunduh.
+async function loadNear(c, km = 2) {
+  const idx = await ovtIndex();
+  if (!idx || !c) return 0;
+  const [x0, y0, x1, y1] = idx.area, [nx, ny] = idx.grid;
+  const lat = +c.lat, lng = +c.lng, dLat = km / 111, dLng = km / (111 * Math.cos(lat * Math.PI / 180));
+  if (lng + dLng < x0 || lng - dLng > x1 || lat + dLat < y0 || lat - dLat > y1) return 0; // di luar Jakarta
+  const ix = v => Math.max(0, Math.min(nx - 1, Math.floor((v - x0) / (x1 - x0) * nx)));
+  const iy = v => Math.max(0, Math.min(ny - 1, Math.floor((v - y0) / (y1 - y0) * ny)));
+  const keys = [];
+  for (let i = ix(lng - dLng); i <= ix(lng + dLng); i++)
+    for (let j = iy(lat - dLat); j <= iy(lat + dLat); j++)
+      if (idx.tiles[`${i}-${j}`]) keys.push(`${i}-${j}`);
+  const got = await Promise.all(keys.map(k => loadTile(idx, k)));
+  return got.filter(Boolean).length;
+}
+
+async function loadAllTiles() {
+  const idx = await ovtIndex();
+  if (idx) await Promise.all(Object.keys(idx.tiles).map(k => loadTile(idx, k)));
 }
 
 // Tiap kata harus ada di nama atau alamat, minimal satu di nama.
 // Kosong? Buang kata dari belakang (misal "cfc metro" -> "cfc"), tandai .loose
 function ovtSearch(q, limit = 8) {
   const all = normText(q).split(' ').filter(Boolean);
-  if (!ovt || !all.length) return [];
+  if (!ovt.length || !all.length) return [];
   const c = me || biasCenter();
   for (let k = all.length; k >= 1; k--) {
     const toks = all.slice(0, k);
@@ -1183,7 +1414,7 @@ async function choose(i) {
     }
   }
   setPick({ lat: s.lat, lng: s.lng });
-  if (pickMarker) pickMarker.setIcon(pinIcon($('fName').value || '+'));
+  refreshPin();
 }
 
 function showSugg(q, res, quiet) {
@@ -1193,9 +1424,10 @@ function showSugg(q, res, quiet) {
   return suggs.length;
 }
 
-// 1. Overture lokal  2. online (Geoapify dst.)  3. kalau online cuma hasil mirip, pakai hasil mirip Overture
+// 1. Overture lokal (wilayah yang sudah diunduh)  2. online (Geoapify dst.)
+// 3. kalau online cuma hasil mirip, pakai hasil mirip Overture
 async function search(q, quiet) {
-  if (!ovt) loadOvt(); // belum siap: jangan ditunggu, pakai online dulu
+  loadNear(biasCenter(), 3); // belum siap: jangan ditunggu, pakai online dulu
   const local = ovtSearch(q);
   if (local.length && !local.loose) return showSugg(q, local, quiet);
   const n = await searchOnline(q, quiet);
@@ -1283,10 +1515,16 @@ async function searchNow() {
   if (!q) return;
   clearTimeout(timer);
   ctrl?.abort();
-  $('coord').textContent = 'Mencari…';
   $('fAddr').blur();
   let n = 0;
-  const local = ovtSearch(q, 12);
+  // Wilayah sekitar dulu; ngga ketemu persis = unduh semua wilayah Jakarta (sekali, lalu disimpan HP)
+  let local = ovtSearch(q, 12);
+  if (!local.length || local.loose) {
+    $('coord').textContent = 'Mencari di seluruh Jakarta…';
+    await loadAllTiles();
+    if ($('fAddr').value.trim() !== q) return;
+    local = ovtSearch(q, 12);
+  } else $('coord').textContent = 'Mencari…';
   if (local.length && !local.loose) { suggs = local; active = -1; n = local.length; }
   if (!n && GEOKEY) {
     try { suggs = await geoapifyLoose('search', q); active = -1; n = suggs.length; }
@@ -1359,8 +1597,11 @@ $('form').addEventListener('submit', e => {
     status: fStatus,
     rating: fStatus === 'been' ? fRating : 0,
     price: fPrice,
+    hours: formHours(),
+    added_by: $('fBy').value.trim(),
     ...picked
   };
+  if (data.added_by && !editingId) try { localStorage.setItem(BY_KEY, data.added_by); } catch {}
   let saved;
   if (editingId) {
     places = places.map(x => x.id === editingId ? (saved = { ...x, ...data }) : x);
@@ -1368,7 +1609,7 @@ $('form').addEventListener('submit', e => {
     places.push(saved = { id: newId(), ...data });
   }
   save(); render(); close();
-  remoteUpsert([saved]);
+  queue(saved.id, { all: true });
 });
 
 // Sinkron Supabase (publik, tanpa login)
@@ -1394,7 +1635,7 @@ function toast(msg, action) {
   toastT = setTimeout(() => t.classList.remove('show', 'act'), action ? UNDO_MS : 2600);
 }
 
-// Hapus dengan undo: hapus di HP dulu, ke server setelah UNDO_MS
+// Hapus dengan undo: hapus di HP dulu, masuk antrean kirim setelah UNDO_MS
 const UNDO_MS = 5000;
 const pendingDel = new Map();
 
@@ -1421,10 +1662,10 @@ function commitDel(id) {
   if (!d) return;
   clearTimeout(d.t);
   pendingDel.delete(id);
-  remoteDelete(id);
+  queue(id, { del: true });
 }
 
-// Tab ditutup / pindah app: kirim hapus yang masih nunggu
+// Tab ditutup / pindah app: hapus yang masih nunggu langsung masuk antrean
 addEventListener('pagehide', () => [...pendingDel.keys()].forEach(commitDel));
 
 function newId() {
@@ -1432,103 +1673,194 @@ function newId() {
     : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 }
 const isUuid = id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-// Kolom status/rating/price butuh SQL di Supabase (lihat README / chat).
-// Sebelum kolomnya ada: tetap jalan, nilai itu cuma tersimpan di HP.
-let extCols = true;
-const BASE_COLS = 'id,name,note,addr,cat,lat,lng';
-const EXT_COLS = BASE_COLS + ',status,rating,price';
+
+// Kolom tambahan, sesuai file SQL di folder supabase/ (urut tanggal).
+// Server belum punya kolomnya? App tetap jalan, nilainya disimpan di HP dulu.
+const BASE_COLS = ['id', 'name', 'note', 'addr', 'cat', 'lat', 'lng'];
+const TIERS = [['status', 'rating', 'price'], ['hours', 'added_by']];
+const TIER_COLS = TIERS.flat();
+const DEF = { name: '', note: '', addr: '', cat: '', status: '', rating: 0, price: 0, hours: '', added_by: '' };
+let level = TIERS.length; // berapa kelompok kolom tambahan yang sudah ada di server
+const serverCols = () => [...BASE_COLS, ...TIERS.slice(0, level).flat()];
 const isMissingCol = err => err && (err.code === '42703' || err.code === 'PGRST204');
-let warnedCols = false;
-function noExtCols() {
-  extCols = false;
-  if (!warnedCols) { warnedCols = true; console.warn('Kolom status/rating/price belum ada di Supabase. Disimpan di HP dulu.'); }
+function dropLevel() {
+  level--;
+  console.warn(`Kolom ${TIERS[level].join('/')} belum ada di Supabase. Disimpan di HP dulu.`);
 }
 
-const toRow = p => {
-  const r = { id: p.id, name: p.name, note: p.note || '', addr: p.addr || '', cat: p.cat || '', lat: p.lat, lng: p.lng, updated_at: new Date().toISOString() };
-  if (extCols) Object.assign(r, { status: p.status || null, rating: p.rating || null, price: p.price || null });
-  return r;
+const fromRow = r => {
+  const p = { id: r.id, lat: r.lat, lng: r.lng };
+  for (const k in DEF) p[k] = r[k] ?? DEF[k];
+  return p;
 };
-const fromRow = r => ({ id: r.id, name: r.name, note: r.note, addr: r.addr, cat: r.cat, lat: r.lat, lng: r.lng, status: r.status || '', rating: r.rating || 0, price: r.price || 0 });
+// Cuma kolom yang ada di server. Kolom tambahan yang kosong dikirim null (aturan cek di SQL).
+function toRow(p, keys = serverCols()) {
+  const cols = serverCols(), r = { updated_at: new Date().toISOString() };
+  for (const k of keys) if (cols.includes(k)) r[k] = TIER_COLS.includes(k) ? (p[k] || null) : (p[k] ?? '');
+  return r;
+}
 
-async function remoteUpsert(list) {
-  if (!sb || !list.length) return;
-  let { error } = await sb.from('places').upsert(list.map(toRow));
-  if (error && extCols && isMissingCol(error)) {
-    noExtCols();
-    ({ error } = await sb.from('places').upsert(list.map(toRow)));
+// ===== Antrean kirim =====
+// Tiap perubahan masuk antrean dulu (tersimpan di HP), baru dikirim.
+// Offline / server error = tetap di antrean, dikirim ulang nanti.
+// Pas tarik data server, isi antrean ditimpakan di atasnya, jadi perubahan di HP ngga ilang.
+// Isi: id -> { all } semua kolom | { keys } cuma kolom yang berubah | { del } hapus. n = nomor versi.
+const OUTBOX = KEY + ':out';
+let outbox = {};
+try { outbox = JSON.parse(localStorage.getItem(OUTBOX)) || {}; } catch { outbox = {}; }
+const saveOutbox = () => { try { localStorage.setItem(OUTBOX, JSON.stringify(outbox)); } catch {} };
+
+function queue(id, ch) {
+  const o = outbox[id] || {};
+  const n = (o.n || 0) + 1;
+  outbox[id] = ch.del ? { del: true, n }
+    : { all: !!(o.all || ch.all), keys: [...new Set([...(o.keys || []), ...(ch.keys || [])])], n };
+  saveOutbox();
+  flush();
+}
+
+// Kirim satu isi antrean: 'ok' | 'retry' (offline / server lagi error) | 'drop' (ditolak server)
+async function send(id, o) {
+  for (;;) {
+    let res;
+    if (o.del) res = await sb.from('places').delete().eq('id', id);
+    else {
+      const p = places.find(x => x.id === id);
+      if (!p) return 'ok'; // sudah dihapus di HP
+      if (o.all) res = await sb.from('places').upsert(toRow(p));
+      else {
+        // Cuma kolom yang berubah, biar ngga numpuk perubahan dari HP lain di kolom lain
+        const row = toRow(p, o.keys);
+        if (Object.keys(row).length < 2) return 'ok'; // kolomnya belum ada di server
+        res = await sb.from('places').update(row).eq('id', id);
+      }
+    }
+    if (!res.error) return 'ok';
+    if (level > 0 && isMissingCol(res.error)) { dropLevel(); continue; }
+    console.warn(res.error);
+    return !res.status || res.status >= 500 || res.status === 408 || res.status === 429 ? 'retry' : 'drop';
   }
-  if (error) { console.warn(error); toast('Gagal sinkron. Tersimpan di HP dulu.'); }
 }
 
-async function remoteDelete(id) {
+let flushing = false, flushAgain = false, warnedSync = false;
+async function flush() {
   if (!sb) return;
-  const { error } = await sb.from('places').delete().eq('id', id);
-  if (error) { console.warn(error); toast('Gagal hapus di server.'); }
+  if (flushing) { flushAgain = true; return; }
+  flushing = true;
+  try {
+    do {
+      flushAgain = false;
+      for (const id of Object.keys(outbox)) {
+        const o = outbox[id];
+        const r = await send(id, o);
+        if (r === 'retry') { syncLater(); return; }
+        if (r === 'drop') toast('Server nolak perubahan. Dibalikin ke data server.');
+        if (outbox[id]?.n === o.n) { delete outbox[id]; saveOutbox(); }
+      }
+    } while (flushAgain);
+    warnedSync = false;
+  } finally {
+    flushing = false;
+  }
 }
 
-let pulling = false;
+function syncLater() {
+  if (warnedSync) return;
+  warnedSync = true;
+  toast(navigator.onLine ? 'Gagal sinkron. Tersimpan di HP, nanti dikirim ulang.' : 'Lagi offline. Tersimpan di HP, dikirim pas online.');
+}
+
+// ===== Tarik data server =====
+let pulling = false, pullLater = false, lastPull = 0;
 async function pull() {
-  if (!sb || pulling || dlg.open) return;
-  pulling = true;
+  if (!sb || pulling) return;
+  if (dlg.open) { pullLater = true; return; } // jangan ganggu yang lagi isi form
+  pulling = true; lastPull = Date.now();
   try {
-    let { data, error } = await sb.from('places').select(extCols ? EXT_COLS : BASE_COLS).order('created_at');
-    if (error && extCols && isMissingCol(error)) {
-      noExtCols();
-      ({ data, error } = await sb.from('places').select(BASE_COLS).order('created_at'));
+    await flush();
+    let res;
+    for (;;) {
+      res = await sb.from('places').select(serverCols().join(',')).order('created_at');
+      if (res.error && level > 0 && isMissingCol(res.error)) { dropLevel(); continue; }
+      break;
     }
-    if (error) { console.warn(error); toast('Gagal ambil data dari server.'); return; }
-    let remote = data.map(fromRow).filter(p => !pendingDel.has(p.id));
-    if (!extCols) {
-      // Server belum punya kolomnya: pertahankan status/rating/harga yang ada di HP
-      const mine = new Map(places.map(p => [p.id, p]));
-      remote = remote.map(r => { const l = mine.get(r.id); return l ? { ...r, status: l.status || '', rating: l.rating || 0, price: l.price || 0 } : r; });
-    } else {
-      // Kolom baru saja ada: upload sekali status/rating/harga yang selama ini cuma di HP ini
-      let done = false;
-      try { done = localStorage.getItem(KEY + ':extsync') === '1'; } catch {}
-      if (!done) {
-        const mine = new Map(places.map(p => [p.id, p]));
-        const up = [];
-        remote = remote.map(r => {
-          const l = mine.get(r.id);
-          if (l && !r.status && !r.rating && !r.price && (l.status || l.rating || l.price)) {
-            const m = { ...r, status: l.status || '', rating: l.rating || 0, price: l.price || 0 };
-            up.push(m);
-            return m;
-          }
-          return r;
-        });
-        if (up.length) await remoteUpsert(up);
-        if (extCols) try { localStorage.setItem(KEY + ':extsync', '1'); } catch {}
-      }
+    if (res.error) { console.warn(res.error); return; } // offline: tetap pakai data di HP
+    const mine = new Map(places.map(p => [p.id, p]));
+    const later = []; // dikirim setelah daftar diganti
+    let remote = res.data.map(fromRow).filter(r => !pendingDel.has(r.id) && !outbox[r.id]?.del);
+    // Kolom yang belum ada di server: pertahankan nilai di HP
+    const localOnly = TIERS.slice(level).flat();
+    if (localOnly.length) remote.forEach(r => { const l = mine.get(r.id); if (l) localOnly.forEach(k => { r[k] = l[k] ?? DEF[k]; }); });
+    syncNewCols(remote, mine, later);
+    // Antrean yang belum terkirim menang atas data server
+    for (const [id, o] of Object.entries(outbox)) {
+      const l = mine.get(id);
+      if (o.del || !l) continue;
+      const i = remote.findIndex(r => r.id === id);
+      if (i >= 0) remote[i] = o.all ? { ...l } : { ...remote[i], ...Object.fromEntries(o.keys.map(k => [k, l[k]])) };
+      else if (o.all) remote.push({ ...l }); // belum sampai server
+      // cuma ubah kolom tapi di server sudah ngga ada = dihapus di HP lain
     }
-    let migrated = false;
-    try { migrated = localStorage.getItem(KEY + ':migrated') === '1'; } catch {}
-    if (!migrated) {
-      const ids = new Set(remote.map(p => p.id));
-      const local = places.filter(p => !ids.has(p.id)).map(p => isUuid(p.id) ? p : { ...p, id: newId() });
-      if (local.length) {
-        await remoteUpsert(local);
-        remote.push(...local);
-        toast(`${local.length} tempat dari device ini di-upload.`);
-      }
-      try { localStorage.setItem(KEY + ':migrated', '1'); } catch {}
-    }
+    migrateOnce(remote, later);
     if (JSON.stringify(remote) !== JSON.stringify(places)) {
       places = remote;
       save(); render();
     }
+    later.forEach(([id, ch]) => queue(id, ch));
     focusMissing();
   } finally {
     pulling = false;
   }
 }
 
+// Kolom baru saja ada di server: kirim sekali nilai yang selama ini cuma di HP
+function syncNewCols(remote, mine, later) {
+  TIERS.slice(0, level).forEach((cols, t) => {
+    const flag = KEY + ':extsync' + (t ? t + 1 : '');
+    try { if (localStorage.getItem(flag) === '1') return; } catch { return; }
+    remote.forEach(r => {
+      const l = mine.get(r.id);
+      if (l && cols.every(k => !r[k]) && cols.some(k => l[k])) {
+        cols.forEach(k => { r[k] = l[k]; });
+        later.push([r.id, { keys: cols }]);
+      }
+    });
+    try { localStorage.setItem(flag, '1'); } catch {}
+  });
+}
+
+// Pertama kali sinkron di HP ini: upload tempat yang cuma ada di HP
+function migrateOnce(remote, later) {
+  try { if (localStorage.getItem(KEY + ':migrated') === '1') return; } catch { return; }
+  const ids = new Set(remote.map(p => p.id));
+  const local = places.filter(p => !ids.has(p.id) && !outbox[p.id]).map(p => isUuid(p.id) ? p : { ...p, id: newId() });
+  if (local.length) {
+    remote.push(...local);
+    local.forEach(p => later.push([p.id, { all: true }]));
+    toast(`${local.length} tempat dari device ini di-upload.`);
+  }
+  try { localStorage.setItem(KEY + ':migrated', '1'); } catch {}
+}
+
 if (sb) {
+  // Sinkron langsung: ada perubahan di tabel (dari HP mana pun) -> tarik data.
+  // Butuh SQL supabase/2026-12-24-jam-buka-realtime.sql. Belum dijalankan = ngga ada event,
+  // tetap jalan lewat cek berkala tiap 20 detik.
+  let rtLive = false, rtT = null;
+  sb.channel('places-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'places' }, () => {
+      rtLive = true;
+      clearTimeout(rtT); rtT = setTimeout(pull, 400);
+    })
+    .subscribe();
   pull();
   addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
-  setInterval(() => { if (document.visibilityState === 'visible') pull(); }, 20000);
+  addEventListener('online', () => pull());
+  dlg.addEventListener('close', () => { if (pullLater) { pullLater = false; pull(); } });
+  // Realtime sudah terbukti jalan = cukup cek tiap 2 menit buat jaga-jaga
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && Date.now() - lastPull >= (rtLive ? 120000 : 19000)) pull();
+  }, 20000);
 }
 
 // PWA
@@ -1548,6 +1880,8 @@ if ('serviceWorker' in navigator) {
 }
 
 addEventListener('resize', () => map.invalidateSize());
+// Status Buka/Tutup berubah seiring jam
+setInterval(() => { if (document.visibilityState === 'visible') render(); }, 60000);
 document.body.classList.add('dragging'); // posisi awal tanpa animasi
 layoutSheet();
 requestAnimationFrame(() => document.body.classList.remove('dragging'));

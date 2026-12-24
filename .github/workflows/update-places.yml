@@ -35,13 +35,13 @@ jobs:
 
       - name: Commit kalau ada data baru
         run: |
-          if git diff --quiet; then
+          if git diff --quiet && [ -z "$(git status --porcelain data)" ]; then
             echo "Ngga ada data baru."
             exit 0
           fi
-          REL=$(python -c "import json;print(json.load(open('data/places-jkt.json',encoding='utf-8'))['v'])")
+          REL=$(python -c "import json;print(json.load(open('data/jkt/index.json',encoding='utf-8'))['v'])")
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add data/places-jkt.json sw.js
+          git add -A data sw.js
           git commit -m "update data tempat Overture $REL"
           git push
