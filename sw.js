@@ -53,7 +53,9 @@ self.addEventListener('fetch', e => {
     const key = req.mode === 'navigate' ? './index.html' : '.' + url.pathname.slice(url.pathname.lastIndexOf('/'));
     e.respondWith(
       fetch(req).then(res => {
-        if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(key, copy)); }
+        // Cuma halaman app yang jadi cadangan index.html (bukan misal file teks yang dibuka langsung)
+        const page = req.mode !== 'navigate' || (/\/(index\.html)?$/.test(url.pathname) && (res.headers.get('content-type') || '').includes('text/html'));
+        if (res.ok && page) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(key, copy)); }
         return res;
       }).catch(async () => (await caches.match(key)) || Response.error())
     );

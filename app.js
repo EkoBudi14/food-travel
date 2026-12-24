@@ -88,13 +88,13 @@ function saveFilters() {
 // Tempat yang lolos filter, sudah diurutkan
 function filteredRows() {
   if (catFilter && !usedCats().includes(catFilter)) catFilter = '';
-  const qq = query.toLowerCase();
+  const qq = normText(query);
   let rows = places
     .filter(statOk)
     .filter(p => !catFilter || p.cat === catFilter)
     .filter(p => !openOnly || openState(p)?.open)
     .filter(p => !tagFilter || (p.tags || []).includes(tagFilter))
-    .filter(p => !qq || [p.name, p.note, p.addr, p.cat, p.added_by, ...(p.tags || []).map(tagLabel)].join(' ').toLowerCase().includes(qq))
+    .filter(p => !qq || normText([p.name, p.note, p.addr, p.cat, p.added_by, ...(p.tags || []).map(tagLabel)].join(' ')).includes(qq))
     .map(p => ({ ...p, d: me ? distKm(me, p) : null }));
   if (me && radius) rows = rows.filter(p => p.d <= radius);
   const byDist = (a, b) => (a.d ?? 0) - (b.d ?? 0);
@@ -484,7 +484,8 @@ addEventListener('keydown', e => {
 });
 // Gojek/Grab ngga punya link rute resmi: salin nama + alamat, tinggal tempel di sana
 async function copyAddr(p) {
-  const text = [p.name, p.addr].filter(Boolean).join(', ');
+  const text = p.addr && normText(p.addr).startsWith(normText(p.name)) ? p.addr
+    : [p.name, p.addr].filter(Boolean).join(', ');
   try { await navigator.clipboard.writeText(text); toast('Alamat disalin. Tempel di Gojek / Grab.'); }
   catch { prompt('Salin alamat ini:', text); }
 }
@@ -510,8 +511,9 @@ function tryFocus() {
   focusId = null;
   history.replaceState(null, '', location.pathname);
   // Buka semua filter biar tempatnya kelihatan
-  query = ''; $('q').value = ''; catFilter = ''; statFilter = '';
+  query = ''; $('q').value = ''; catFilter = ''; statFilter = ''; tagFilter = ''; openOnly = false;
   if (me && radius && distKm(me, p) > radius) radius = 0;
+  saveFilters(); // biar filter yang dibuka ngga balik lagi pas app dibuka ulang
   centered = true;
   openDetail(p.id);
 }
@@ -1189,7 +1191,8 @@ async function choose(i) {
   const s = suggs[i];
   if (!s) return;
   suggs = []; active = -1; drawSugg();
-  $('fAddr').value = s.sub ? `${s.name}, ${s.sub}` : s.name;
+  // Tempat (POI): nama masuk ke Nama tempat, kotak ini cukup alamatnya. Jalan/daerah: nama = alamat.
+  $('fAddr').value = s.isPoi ? s.sub || s.name : s.sub ? `${s.name}, ${s.sub}` : s.name;
   if (!$('fName').value.trim() && s.isPoi) $('fName').value = s.name;
   // Kategori ditebak dari data Overture, kalau belum dipilih
   if (s.cat && !formCat()) drawFormCats(s.cat);
@@ -1433,6 +1436,11 @@ $('form').addEventListener('submit', e => {
   const name = $('fName').value.trim();
   if (!picked) { $('coord').textContent = 'Pilih titik lokasinya dulu.'; return; }
   if (!name) { $('fName').focus(); return; }
+  // Sama dengan aturan di server (supabase/): di luar ini ditolak, tempatnya bisa hilang pas sinkron
+  if (picked.lat < -11.5 || picked.lat > 6.5 || picked.lng < 94 || picked.lng > 142) {
+    $('coord').textContent = 'Titiknya di luar Indonesia. Geser pin ke lokasi tempatnya.';
+    return;
+  }
   // Kemungkinan dobel: tahan sekali, tunjukin peringatannya
   const dup = drawDup();
   if (dup && dupAck !== dup.p.id) {
@@ -1445,27 +1453,26 @@ $('form').addEventListener('submit', e => {
   }
   // Kategori baru sudah diketik tapi lupa tekan Tambah: pakai aja
   if (!$('newCatRow').hidden && $('fNewCat').value.trim()) addNewCat();
+  const addr = $('fAddr').value.trim();
   const data = {
-    name,
-    note: $('fNote').value.trim(),
-    addr: $('fAddr').value.trim(),
-    cat: formCat(),
+    name: name.slice(0, 80).trim(),
+    note: $('fNote').value.trim().slice(0, 500).trim(),
+    addr: GMAPS_RE.test(addr) ? '' : addr.slice(0, 200), // link yang gagal dibaca bukan alamat
+    cat: formCat().slice(0, 30),
     status: fStatus,
     rating: fStatus === 'been' ? fRating : 0,
     price: fPrice,
     hours: formHours(),
     tags: fTags,
-    added_by: $('fBy').value.trim(),
+    added_by: $('fBy').value.trim().slice(0, 40),
     ...picked
   };
   if (data.added_by && !editingId) try { localStorage.setItem(BY_KEY, data.added_by); } catch {}
   let saved, before = null;
   const updated_at = new Date().toISOString();
-  if (editingId) {
-    places = places.map(x => x.id === editingId ? (before = x, saved = { ...x, ...data, updated_at }) : x);
-  } else {
-    places.push(saved = { id: newId(), visits: [], ...data, updated_at });
-  }
+  if (editingId) places = places.map(x => x.id === editingId ? (before = x, saved = { ...x, ...data, updated_at }) : x);
+  // Baru, atau yang diedit keburu dihapus di HP lain: simpan sebagai tempat (lagi)
+  if (!saved) places.push(saved = { id: editingId || newId(), visits: [], ...data, updated_at });
   save(); render(); close();
   if (!before) return queue(saved.id, { all: true });
   // Edit: kirim cuma kolom yang beneran diubah, biar isian HP lain di kolom lain ngga ketimpa
@@ -1639,6 +1646,7 @@ async function flush() {
   if (!sb) return;
   if (flushing) { flushAgain = true; return; }
   flushing = true;
+  let dropped = false;
   try {
     do {
       flushAgain = false;
@@ -1646,13 +1654,18 @@ async function flush() {
         const o = outbox[id];
         const r = await send(id, o);
         if (r === 'retry') { syncLater(); return; }
-        if (r === 'drop') toast('Server nolak perubahan. Dibalikin ke data server.');
+        if (r === 'drop') {
+          const name = places.find(x => x.id === id)?.name;
+          toast(`Server nolak perubahan${name ? ` "${name}"` : ''}. Dibalikin ke data server.`);
+          dropped = true;
+        }
         if (outbox[id]?.n === o.n) { delete outbox[id]; saveOutbox(); }
       }
     } while (flushAgain);
     warnedSync = false;
   } finally {
     flushing = false;
+    if (dropped && !pulling) setTimeout(pull, 300);
   }
 }
 
@@ -1672,7 +1685,7 @@ async function pull() {
     await flush();
     let res;
     for (;;) {
-      res = await sb.from('places').select([...serverCols(), 'updated_at'].join(',')).order('created_at');
+      res = await fetchAll();
       if (res.error && level > 0 && isMissingCol(res.error)) { dropLevel(); continue; }
       break;
     }
@@ -1702,6 +1715,20 @@ async function pull() {
     focusMissing();
   } finally {
     pulling = false;
+  }
+}
+
+// Supabase cuma kasih maks 1000 baris sekali minta: ambil per halaman sampai habis
+const PAGE = 1000;
+async function fetchAll() {
+  const cols = [...serverCols(), 'updated_at'].join(','), rows = [];
+  for (;;) {
+    const res = await sb.from('places').select(cols, { count: 'exact' })
+      .order('created_at').order('id').range(rows.length, rows.length + PAGE - 1);
+    if (res.error) return res;
+    rows.push(...res.data);
+    const total = res.count ?? (res.data.length < PAGE ? rows.length : Infinity);
+    if (!res.data.length || rows.length >= total) return { data: rows, error: null };
   }
 }
 

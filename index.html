@@ -103,7 +103,7 @@
   </div>
 </dialog>
 
-<dialog id="dlg">
+<dialog id="dlg" aria-labelledby="dlgTitle">
   <form class="dlg" id="form" novalidate>
     <div class="dh">
       <h3 id="dlgTitle">Tambah tempat</h3>
@@ -127,8 +127,8 @@
       </div>
       <p id="coord">Cari, ketuk peta, atau geser pin buat titik pas.</p>
       <div class="dup" id="dup" role="alert" hidden></div>
-      <label class="f">Nama tempat<input id="fName" required placeholder="Bakmi GM"></label>
-      <label class="f">Catatan / menu andalan<input id="fNote" placeholder="Bakmi ayam, pangsit goreng"></label>
+      <label class="f">Nama tempat<input id="fName" required maxlength="80" placeholder="Bakmi GM"></label>
+      <label class="f">Catatan / menu andalan<input id="fNote" maxlength="500" placeholder="Bakmi ayam, pangsit goreng"></label>
       <div class="f">Kategori<div class="fcats" id="fCats"></div>
         <div class="srow" id="newCatRow" hidden>
           <input id="fNewCat" maxlength="24" placeholder="Nama kategori, misal Martabak" autocomplete="off" enterkeyhint="done" aria-label="Nama kategori baru">
